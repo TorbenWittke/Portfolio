@@ -2,7 +2,7 @@
 
 Pokémon-Karten mit der Handykamera scannen, in einem virtuellen Sammelordner ablegen und sehen, welche Karten noch fehlen.
 
-- **Scannen:** Die App erkennt Karten an Motiv, Name und Sammlernummer. Das passiert komplett auf dem Handy. Die Karte bleibt danach stehen, bis du Set und Ausführung bestätigt hast.
+- **Scannen:** Foto machen, die App erkennt die Karte an Motiv, Name und Sammlernummer. Wer lieber ohne Knopf scannt, schaltet in den Einstellungen das laufende Erkennen ein. Das passiert komplett auf dem Handy. Die Karte bleibt danach stehen, bis du Set und Ausführung bestätigt hast.
 - **Ganze Ordnerseite:** Neun Karten mit einem Foto erkennen, prüfen und zusammen ablegen. Unsichere Treffer sind gelb markiert.
 - **Buch:** Alle Sets als Ordnerseiten mit neun Taschen zum Umblättern. Vorhandene Karten leuchten, fehlende sind abgedunkelt zu sehen, mit Nummer und Preis. Im WLAN legt die App die Bilder eines geöffneten Sets gleich offline ab.
 - **Wert:** Gesamtwert der Sammlung, Verlauf, Preisliste aller Karten, auch als Tabelle (CSV) zum Speichern.

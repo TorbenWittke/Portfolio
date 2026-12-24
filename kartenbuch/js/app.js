@@ -506,8 +506,8 @@ function variantPick(options, chosen) {
   options.forEach((v) => pick.append(el(`<label><input type="radio" name="variant" value="${v}" ${v === chosen ? 'checked' : ''}><span>${VARIANTS[v]}</span></label>`)));
   return pick;
 }
-function printTile(c, on) {
-  const b = el(`<button type="button" class="print" aria-pressed="${on}"><span><b>${esc(c.set.name)}</b>${setCode(c.set)} ${esc(label(c))}<strong>${price(prices.of(c))}</strong></span></button>`);
+function printTile(c, on, named) {
+  const b = el(`<button type="button" class="print" aria-pressed="${on}"><span><b>${named ? `${esc(c.de)}, ` : ''}${esc(c.set.name)}</b>${setCode(c.set)} ${esc(label(c))}<strong>${price(prices.of(c))}</strong></span></button>`);
   b.append(cardImage(c));
   return b;
 }
@@ -566,16 +566,17 @@ function showCard(card, scan) {
     wrong.onclick = () => { scan.wrong = true; sheet.close(); };
     actions.append(add, wrong);
     // Reihenfolge merken, damit beim Wechseln nichts springt
-    scan.prints ??= [card, ...printsOf(card, scan.ranked)];
+    scan.prints ??= [...new Set([card, ...printsOf(card, scan.ranked), ...(scan.sure ? [] : scan.ranked.filter((x) => x.art > 0.5).map((x) => x.card))])];
     if (!scan.prints.includes(card)) scan.prints = [card, ...printsOf(card, scan.ranked)];
     if (scan.prints.length > 1) {
-      const choose = el(`<section class="sets-pick"><h3>Aus welchem Set?</h3><p>Kürzel und Nummer stehen unten auf der Karte.</p><div class="strip" role="group" aria-label="Set wählen"></div></section>`);
+      const choose = el(`<section class="sets-pick ${scan.sure ? '' : 'check-set'}"><h3>${scan.sure ? 'Aus welchem Set?' : 'Bitte prüfe das Set'}</h3><p>${scan.sure ? '' : 'Die Nummer war nicht sicher lesbar. '}Kürzel und Nummer stehen unten auf der Karte.</p><div class="strip" role="group" aria-label="Set wählen"></div></section>`);
       const strip = choose.lastChild;
       strip.append(...scan.prints.map((c) => {
-        const b = printTile(c, c === card);
+        const b = printTile(c, c === card, c.en !== card.en);
         b.onclick = () => {
           if (c === card) return;
           const at = [strip.scrollLeft, sheet.scrollTop];
+          scan.sure = true;
           showCard(c, scan);
           sheet.querySelector('.strip').scrollLeft = at[0];
           sheet.scrollTop = at[1];
@@ -584,7 +585,7 @@ function showCard(card, scan) {
       }));
       sheet.querySelector('.price').before(choose);
     }
-    sheet.onclose = () => scanner?.next({ waitForChange: !scan.wrong });
+    sheet.onclose = () => scan.resume(!scan.wrong);
   } else {
     sheet.onclose = null;
     const known = variantsOf(card);
@@ -645,7 +646,7 @@ function showScan() {
     <div class="aim"><div class="frame"><i></i><span class="hint-name">Name</span><span class="hint-num">Nummer</span></div></div>
     <button type="button" class="torch" hidden aria-pressed="false">Licht</button>
     <div class="scan-panel"><p class="status" role="status">Kamera startet …</p><div class="guesses"></div>
-      <button type="button" class="btn shoot" hidden>Seite aufnehmen</button>
+      <button type="button" class="btn shoot" disabled>Foto machen</button>
       <div class="switch" role="group" aria-label="Was scannst du?"><button type="button" data-kind="karte">Einzelne Karte</button><button type="button" data-kind="seite">Ganze Seite (9 Karten)</button></div></div></div>`;
   refresh = () => {};
   const status = view.querySelector('.status');
@@ -655,22 +656,43 @@ function showScan() {
   const frame = view.querySelector('.frame');
   const shoot = view.querySelector('.shoot');
   let page = setting('seite');
+  const auto = setting('laufend');
+  const working = (on) => view.querySelector('.camera')?.classList.toggle('reading', on);
   const mode = (on) => {
     page = on;
     setting('seite', on);
     frame.classList.toggle('sheet9', on);
-    shoot.hidden = !on;
+    shoot.hidden = !on && auto;
+    shoot.textContent = on ? 'Seite aufnehmen' : 'Foto machen';
     guesses.replaceChildren();
     shown = '';
     view.querySelectorAll('[data-kind]').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.kind === 'seite') === on)));
-    view.querySelector('.camera').classList.toggle('reading', false);
-    if (on) { mine.paused = true; say('Lege die Ordnerseite so hin, dass jede Karte in ihrem Feld liegt.'); } else mine.next({ waitForChange: false });
+    working(false);
+    if (on) { mine.paused = true; say('Lege die Ordnerseite so hin, dass jede Karte in ihrem Feld liegt.'); } else { mine.next({ waitForChange: false }); if (!auto) say('Lege die Karte in den Rahmen und mach ein Foto.'); }
+  };
+  // Zurueck zur Kamera; hat das Handy sie inzwischen beendet, neu starten
+  const resume = (waitForChange) => {
+    if (scanner !== mine) return;
+    if (!mine.alive) { stopScan(); showScan(); return; }
+    mine.next({ waitForChange });
+    if (page || !auto) { mine.video.play().catch(() => {}); mode(page); }
   };
   view.querySelectorAll('[data-kind]').forEach((b) => { b.onclick = () => { if (!shoot.disabled) mode(b.dataset.kind === 'seite'); }; });
   frame.append(...Array.from({ length: 9 }, () => el('<u></u>')));
   shoot.onclick = guard(async () => {
     shoot.disabled = true;
     try {
+      if (!page) {
+        working(true);
+        say('Ruhig halten …');
+        const found = await mine.readCard(say);
+        if (!found || scanner !== mine) return;
+        working(false);
+        navigator.vibrate?.(20);
+        if (found.card) showCard(found.card, { ...found, resume });
+        else { resume(false); say('Keine Karte erkannt. Geh näher heran, vermeide Spiegelungen und versuche es noch einmal.'); }
+        return;
+      }
       say('Karte 1 von 9 …');
       const cells = await mine.readPage((done) => {
         if (scanner !== mine) return;
@@ -679,8 +701,8 @@ function showScan() {
       });
       if (!cells || scanner !== mine) return;
       navigator.vibrate?.(20);
-      showPage(cells, () => { mine.video.play().catch(() => {}); mode(true); });
-    } catch (e) { mine.video.play().catch(() => {}); mode(true); throw e; } finally {
+      showPage(cells, () => resume(false));
+    } catch (e) { resume(false); throw e; } finally {
       shoot.disabled = false;
       frame.querySelectorAll('u').forEach((u) => { u.className = ''; });
     }
@@ -688,7 +710,7 @@ function showScan() {
   const mine = scanner = new Scanner({
     video: view.querySelector('video'), frame: view.querySelector('.frame'), catalog, looks,
     onProgress({ state, ranked = [], frames = 0 }) {
-      if (page && state !== 'broken') return;
+      if (page || !auto) return;
       view.querySelector('.camera')?.classList.toggle('reading', state === 'reading');
       if (state === 'loading') say('Texterkennung wird geladen …');
       if (state === 'broken') say('Die Texterkennung konnte nicht geladen werden. Prüfe die Verbindung und öffne die App neu.');
@@ -698,7 +720,7 @@ function showScan() {
         say(top.length ? 'Ist es eine davon? Antippen oder weiter ruhig halten.'
           : frames > 6 ? 'Noch nichts erkannt. Fülle den Rahmen genau aus und vermeide Spiegelungen.' : 'Karte in den Rahmen halten. Name und Nummer müssen scharf sein.');
         const key = top.map((r) => r.card.id).join();
-        if (key === shown) return;
+        if (!key || key === shown) return; // Vorschlaege stehen lassen, bis es bessere gibt
         shown = key;
         guesses.replaceChildren(...top.map(({ card }) => {
           const b = el(`<button type="button"><b>${esc(card.de)}</b>${esc(card.set.name)} ${esc(label(card))}<strong>${price(prices.of(card))}</strong></button>`);
@@ -715,10 +737,12 @@ function showScan() {
     if (scanner !== mine) return;
     // Die Karte bleibt stehen, bis Set und Ausfuehrung bestaetigt sind
     navigator.vibrate?.(20);
-    showCard(card, { photo, ranked });
+    showCard(card, { photo, ranked, sure: true, resume });
   });
+  mine.auto = auto;
   mode(Boolean(page));
   mine.start().then(() => {
+    shoot.disabled = false;
     const torch = view.querySelector('.torch');
     if (scanner !== mine || !mine.hasTorch) return;
     torch.hidden = false;
@@ -791,7 +815,7 @@ function showPage(cells, done) {
     if (cell.card) sheet.querySelector('.card-top').prepend(cardImage(cell.card, true));
     const strip = sheet.querySelector('.strip');
     strip.append(...options.map((c) => {
-      const b = printTile(c, c === cell.card);
+      const b = printTile(c, c === cell.card, c.en !== cell.card?.en);
       b.onclick = () => { const x = strip.scrollLeft; cell.card = c; cell.v = bestVariants(c)[0]; pickCell(cell); sheet.querySelector('.strip').scrollLeft = x; };
       return b;
     }));
@@ -836,10 +860,14 @@ function showSettings() {
     <div class="actions"><button type="button" class="btn" id="save">Sicherung speichern</button>
     <label class="btn quiet">Sicherung laden<input type="file" accept="application/json,.json" id="load"></label></div>
     <label class="check"><input type="checkbox" id="own"> Eigene Scans statt der Kartenbilder zeigen</label>
+    <label class="check"><input type="checkbox" id="live"> Einzelne Karten laufend erkennen, ohne Foto-Knopf</label>
     <p class="fine">Kartendaten von TCGdex und pokemon-tcg-data, Stand ${esc(catalog.built.split('-').reverse().join('.'))}. Preise von Cardmarket. Kartenbilder und aktuelle Preise werden bei Bedarf von tcgdex.net und pokemontcg.io geladen, dabei wird nur die Kartennummer übertragen. Inoffizielles Fanprojekt, nicht mit Nintendo oder The Pokémon Company verbunden.</p>
     <div class="actions"><button type="button" class="btn quiet" id="close">Schließen</button></div>`;
   const own = sheet.querySelector('#own');
   own.checked = setting('eigeneFotos');
+  const live = sheet.querySelector('#live');
+  live.checked = setting('laufend');
+  live.onchange = () => setting('laufend', live.checked);
   own.onchange = () => setting('eigeneFotos', own.checked);
   sheet.querySelector('#close').onclick = () => sheet.close();
   sheet.querySelector('#save').onclick = guard(saveBackup);

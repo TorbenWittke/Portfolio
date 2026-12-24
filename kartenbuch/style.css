@@ -215,6 +215,8 @@ dialog h2 + p { margin-top: 5px; }
 /* Nach dem Scan: Set waehlen, Knoepfe bleiben unten sichtbar */
 .sets-pick { margin-top: 16px; }
 .sets-pick h3 { margin: 0; font: 700 19px/1.2 var(--technik); }
+.check-set { margin-left: -12px; padding-left: 9px; border-left: 3px solid var(--energie); }
+.check-set h3 { color: var(--energie); }
 .sets-pick p { color: var(--leise); font-size: 15px; }
 .strip { display: flex; gap: 10px; overflow-x: auto; margin: 8px -20px 0; padding: 4px 20px 8px; scrollbar-width: none; }
 .strip::-webkit-scrollbar { display: none; }
