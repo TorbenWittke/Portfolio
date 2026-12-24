@@ -119,7 +119,7 @@ function holo(box, card) {
 }
 
 // Rotes Geraetegehaeuse mit Linse; der Inhalt steht auf dem Bildschirm darunter
-const dex = (title, screen) => `<header class="dex"><div class="shell"><span class="lens" aria-hidden="true"></span><span class="leds" aria-hidden="true"><i></i><i></i><i></i></span><h1>${title}</h1>
+const dex = (title, screen) => `<header class="dex"><div class="shell"><span class="lens" aria-hidden="true"></span><h1>${title}</h1>
   <button class="gear tell-app" type="button" aria-label="App mit Freunden teilen"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="m8.2 10.8 7.6-4.5M8.2 13.2l7.6 4.5"/></svg></button><button class="gear set-app" type="button" aria-label="Sicherung und Einstellungen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button></div>
   <div class="screen">${screen}</div></header>`;
 
@@ -146,7 +146,7 @@ async function remindBackup() {
   return fresh && Date.now() - saved > 14 * 864e5 && Date.now() - later > 7 * 864e5;
 }
 async function saveBackup() {
-  await saveFile(new File([await store.backup()], `kartenbuch-${today()}.json`, { type: 'application/json' }), 'Sicherung gespeichert');
+  await saveFile(new File([await store.backup()], `holonox-${today()}.json`, { type: 'application/json' }), 'Sicherung gespeichert');
   await store.setMeta('saved', Date.now());
 }
 
@@ -156,7 +156,7 @@ function showBook() {
   const started = sets.filter(ownedIn).sort((a, b) => ownedIn(b) / b.cards.length - ownedIn(a) / a.cards.length);
   const kinds = store.owned.size;
   const copies = mine().reduce((n, c) => n + store.count(c.id), 0);
-  view.innerHTML = `${dex('Kartenbuch', kinds
+  view.innerHTML = `${dex('Holonox', kinds
     ? `<a class="readout" href="#/wert"><span>Wert deiner Sammlung</span><strong>${euro(sumOf(mine()))}</strong></a><dl><div><dt>Verschiedene</dt><dd>${num(kinds)}</dd></div><div><dt>Doppelte</dt><dd>${num(copies - kinds)}</dd></div><div><dt>Sets</dt><dd>${num(started.length)}</dd></div></dl>`
     : '<p>Halte eine Karte vor die Kamera. Sie landet im richtigen Set, und du siehst sofort ihren Wert.</p><a class="btn" href="#/scan">Erste Karte scannen</a>')}
     <div class="page">
@@ -371,7 +371,7 @@ function swapView(you, friend) {
       const items = (l) => chosen(l).map((x) => [x.card.id, x.v, 1]);
       try { await pals.ask(friend.id, items(give), items(get)); } finally { send.disabled = false; }
       location.hash = '#/freunde';
-      toast(`Anfrage an ${friend.name} ist raus`, 'Bescheid sagen', () => shareText(`Ich habe dir im Kartenbuch einen Tausch angefragt. Schau mal rein:\n${location.origin}${location.pathname}#/freunde`, 'Nachricht kopiert').catch(console.warn));
+      toast(`Anfrage an ${friend.name} ist raus`, 'Bescheid sagen', () => shareText(`Ich habe dir in Holonox einen Tausch angefragt. Schau mal rein:\n${location.origin}${location.pathname}#/freunde`, 'Nachricht kopiert').catch(console.warn));
     });
   } else view.querySelector('#send').onclick = guard(() => shareText(`Mein Tauschvorschlag:\n\nDu bekommst (${euro(total(chosen(give)))}):\n${lines(chosen(give))}\n\nIch bekomme (${euro(total(chosen(get)))}):\n${lines(chosen(get))}`, 'Vorschlag kopiert'));
   view.querySelector('#book').onclick = guard(async () => {
@@ -454,7 +454,7 @@ function showFriends(code = '') {
       <h2>Deine Freunde</h2>${friends.length || out.length ? '<ul class="pals" id="friends"></ul>' : '<p class="note">Noch keine. Verschicke deinen Code oder gib den Code von deinem Freund ein.</p>'}
       ${past.length ? '<h2>Letzte Tausche</h2><ul class="rows" id="past"></ul>' : ''}</div>`;
   view.querySelector('.set-app').onclick = showSettings;
-  view.querySelector('#tell').onclick = guard(() => shareText(`Lass uns im Kartenbuch Freunde werden! Mein Freundescode: ${me.code}\n${location.origin}${location.pathname}#/freunde/${me.code}`, 'Freundescode kopiert'));
+  view.querySelector('#tell').onclick = guard(() => shareText(`Lass uns in Holonox Freunde werden! Mein Freundescode: ${me.code}\n${location.origin}${location.pathname}#/freunde/${me.code}`, 'Freundescode kopiert'));
   const form = view.querySelector('form');
   form.onsubmit = (e) => { e.preventDefault(); guard(async () => {
     const b = form.querySelector('button'); const input = form.querySelector('input');
@@ -700,7 +700,7 @@ async function shareText(text, done = 'Fehlliste kopiert') {
 // Verschickt die App selbst. Mit Freunde-Konto steht der eigene Code gleich dabei.
 const shareApp = guard(() => {
   const code = pals.state?.code;
-  return shareText(`Schau mal, mit dieser App kannst du deine Pokémon-Karten scannen, sammeln und mit mir tauschen:\n${location.origin}${location.pathname}\n\nÖffne den Link am Handy und wähle im Browser-Menü „Zum Startbildschirm hinzufügen“.${code ? `\n\nMein Freundescode: ${code}\nEingeben unter „Listen“, dann „Freunde“.` : ''}`, 'Link zur App kopiert');
+  return shareText(`Schau mal, mit Holonox kannst du deine Pokémon-Karten scannen, sammeln und mit mir tauschen:\n${location.origin}${location.pathname}\n\nÖffne den Link am Handy und wähle im Browser-Menü „Zum Startbildschirm hinzufügen“.${code ? `\n\nMein Freundescode: ${code}\nEingeben unter „Listen“, dann „Freunde“.` : ''}`, 'Link zur App kopiert');
 });
 view.addEventListener('click', (e) => { if (e.target.closest('.tell-app')) shareApp(); });
 
@@ -1137,7 +1137,7 @@ function showSettings() {
     if (!file || (store.owned.size && !confirm('Die Sicherung ersetzt alle Karten, die jetzt im Buch liegen. Fortfahren?'))) return;
     let r;
     try { r = await store.restore(await file.text(), (id) => catalog.byId.has(id)); } catch (err) {
-      if (err instanceof SyntaxError) throw new Error('Die Datei ist keine Kartenbuch-Sicherung.');
+      if (err instanceof SyntaxError) throw new Error('Die Datei ist keine Holonox-Sicherung.');
       throw err;
     }
     await pals.load();
@@ -1194,7 +1194,7 @@ try {
   if (/^#\/(freund|anfrage|tauschen|listen)/.test(location.hash)) route(); // das Konto war beim ersten Zeichnen noch nicht geladen
 } catch (e) {
   console.error(e);
-  view.innerHTML = '<p class="note">Das Kartenbuch lässt sich nicht öffnen. Falls du im privaten Modus bist, öffne die App in einem normalen Fenster. Sonst prüfe die Verbindung und lade neu.</p>';
+  view.innerHTML = '<p class="note">Holonox lässt sich nicht öffnen. Falls du im privaten Modus bist, öffne die App in einem normalen Fenster. Sonst prüfe die Verbindung und lade neu.</p>';
 }
 if ('serviceWorker' in navigator) {
   const update = !!navigator.serviceWorker.controller;

@@ -1,10 +1,10 @@
 {
-  "name": "Kartenbuch", "short_name": "Kartenbuch", "lang": "de", "id": "./", "start_url": "./", "scope": "./",
+  "name": "Holonox", "short_name": "Holonox", "lang": "de", "id": "./", "start_url": "./", "scope": "./",
   "description": "Pokémon-Karten scannen und als Sammelordner führen.",
-  "display": "standalone", "orientation": "portrait", "background_color": "#071726", "theme_color": "#e0243e",
+  "display": "standalone", "orientation": "portrait", "background_color": "#0b0620", "theme_color": "#1d1048",
   "icons": [
-    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
-    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    { "src": "icons/holonox-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/holonox-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/holonox-mask-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }

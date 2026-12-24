@@ -102,7 +102,7 @@ export async function backup() {
 // Ersetzt die Sammlung. Prueft erst alles, bevor etwas geschrieben wird.
 export async function restore(text, knownId) {
   const data = JSON.parse(text);
-  if (data?.app !== 'kartenbuch' || !Array.isArray(data.cards)) throw new Error('Das ist keine Kartenbuch-Sicherung.');
+  if (data?.app !== 'kartenbuch' || !Array.isArray(data.cards)) throw new Error('Das ist keine Holonox-Sicherung.');
   const cards = [];
   for (const c of data.cards) {
     if (!knownId(c?.id)) continue;

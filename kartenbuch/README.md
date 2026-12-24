@@ -1,4 +1,6 @@
-# Kartenbuch
+# Holonox
+
+(Früher „Kartenbuch“. Ordner, Link, Datenbank und Sicherungsformat behalten den alten Namen, damit vorhandene Sammlungen weiterlaufen.)
 
 Pokémon-Karten mit der Handykamera scannen, in einem virtuellen Sammelordner ablegen und sehen, welche Karten noch fehlen.
 
