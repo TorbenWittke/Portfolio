@@ -55,3 +55,7 @@ Danach in `sw.js` die `VERSION` erhöhen, damit installierte Apps die neuen Date
 Kartendaten: [TCGdex](https://github.com/tcgdex/cards-database) (MIT) und [pokemon-tcg-data](https://github.com/PokemonTCG/pokemon-tcg-data). Kartenbilder: tcgdex.net und pokemontcg.io. Texterkennung: [Tesseract.js](https://github.com/naptha/tesseract.js) (Apache 2.0). Schrift: Cabin (OFL).
 
 Inoffizielles Fanprojekt, nicht mit Nintendo, Game Freak oder The Pokémon Company verbunden.
+
+## Hinweis zu McDonald's 2026 (M26)
+
+Das Set fehlt in den Quelldaten noch und ist in `tools/build-data.mjs` unter `EXTRA` von Hand eingetragen (Liste und Holo-Angaben aus Presse- und Sammlerseiten). Kartenbilder gibt es dafür noch nicht, die App zeigt stattdessen den eigenen Scan.

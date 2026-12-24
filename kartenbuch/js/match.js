@@ -29,7 +29,16 @@ export function buildCatalog(data) {
       }
     }
   }
-  return { cards, byId, byNumber, names, sets, series: data.series, built: data.built };
+  // Nachdrucke ohne eigene Bilder: Motiv kommt von einer gleichnamigen Karte der letzten Jahre
+  for (const set of sets.values()) {
+    if (!set.reprint) continue;
+    for (const card of set.cards) {
+      card.like = cards.filter((c) => c.en === card.en && c.set !== set && ['sv', 'me'].includes(c.set.serie) && c.set.date < set.date
+        && Number(c.num) <= c.set.total && c.rarity !== 'Promo' && !c.set.id.startsWith('30th')).map((c) => c.index);
+    }
+  }
+  const reprints = cards.filter((c) => c.like?.length);
+  return { reprints, cards, byId, byNumber, names, sets, series: data.series, built: data.built };
 }
 
 const digits = (s) => s.replace(/[OoQ]/g, '0').replace(/[lI|!]/g, '1');
@@ -99,6 +108,8 @@ export class Vote {
   add({ art, nameText = '', numberText = '' }) {
     const { cards, names, byNumber } = this.catalog;
     this.frames++;
+    if (art) for (const c of this.catalog.reprints) art[c.index] = Math.max(...c.like.map((i) => art[i]));
+    const codes = new Set(numberText.toUpperCase().match(/[A-Z][A-Z0-9]{2}(?=\s?(?:DE|EN)?\b)/g) || []);
     for (let i = 0; i < cards.length; i++) {
       this.art[i] = Math.max(this.art[i] * 0.85, art ? art[i] : 0);
       this.name[i] *= 0.85;
@@ -131,6 +142,8 @@ export class Vote {
       const card = cards[i];
       const p = printed(card);
       if (p.length > 3) for (const l of lines) { const v = similarity(p, l); if (v >= 0.8 && v * trust > this.number[i]) this.number[i] = v * trust; }
+      // Aufgedruckter Set-Code wie M26 oder OBF, falls die Nummer nicht lesbar war
+      if (!hits.length && card.set.date >= '2023' && codes.has(card.set.code) && this.number[i] < 0.75) this.number[i] = 0.75;
       ranked.push({ card, art: this.art[i], name: this.name[i], number: this.number[i], score: 2 * this.art[i] + 0.7 * this.name[i] + 0.7 * this.number[i] });
     }
     ranked.sort((a, b) => b.score - a.score || b.card.set.date.localeCompare(a.card.set.date));
@@ -141,7 +154,11 @@ export class Vote {
     const certain = hints >= 2 && lead >= 0.3;
     const sure = certain || (this.frames >= 3 && hints >= 2 && lead >= 0.18) 
       || (this.frames >= 3 && first?.art >= 0.72 && lead >= 0.25);
-    return { ranked: ranked.slice(0, 6), match: sure ? first.card : null, certain };
+    // Passt das Motiv deutlich besser zu einer anderen Karte, lieber nachfragen
+    let bestArt = 0;
+    for (const v of this.art) if (v > bestArt) bestArt = v;
+    const clash = first && bestArt > 0.6 && bestArt - first.art > 0.08;
+    return { ranked: ranked.slice(0, 6), match: sure && !clash ? first.card : null, certain: certain && !clash };
   }
 }
 

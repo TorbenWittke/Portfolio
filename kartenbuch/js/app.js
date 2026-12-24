@@ -23,8 +23,18 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 const num = (n) => n.toLocaleString('de-DE');
 const setting = (k, v) => { try { if (v === undefined) return localStorage.getItem(k) === '1'; localStorage.setItem(k, v ? '1' : '0'); } catch { /* privater Modus */ } return v; };
 const el = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
-const variantsOf = (card) => Object.keys(VARIANTS).map(Number).filter((v) => (card.variants || 7) & v);
-const label = (card) => (/^\d/.test(card.num) && card.set.total ? `${card.num}/${card.set.total}` : card.num);
+// Laut Katalog uebliche Ausfuehrungen zuerst, die uebrigen trotzdem anbieten: der Katalog ist nicht lueckenlos
+const variantsOf = (card) => {
+  const all = Object.keys(VARIANTS).map(Number).filter((v) => v !== 8 || card.variants & 8 || card.set.date < '2003');
+  return [...all.filter((v) => card.variants & v), ...all.filter((v) => !(card.variants & v))];
+};
+// Gleichnamige Karten, die aehnlichsten Drucke zuerst
+const printsOf = (card, ranked = []) => {
+  const place = new Map(ranked.map((r, i) => [r.card, i]));
+  return catalog.cards.filter((c) => c !== card && c.en === card.en)
+    .sort((a, b) => (place.get(a) ?? 99) - (place.get(b) ?? 99) || b.set.date.localeCompare(a.set.date));
+};
+const label = (card) => (/^\d/.test(card.num) && card.set.total ? `${card.num}/${card.num.length === 3 ? String(card.set.total).padStart(3, '0') : card.set.total}` : card.num);
 const ownedIn = (set) => set.cards.reduce((n, c) => n + (store.owned.has(c.id) ? 1 : 0), 0);
 const setCode = (set) => (set.code && set.code.length < 4 ? `<span class="code">${esc(set.code)}</span>` : '');
 
@@ -232,6 +242,7 @@ sheet.addEventListener('click', (e) => { if (e.target === sheet) sheet.close(); 
 // scan: { photo } wenn die Karte gerade gescannt wurde
 function showCard(card, scan) {
   const info = [RARITY[card.rarity] ?? card.rarity, card.en !== card.de ? `englisch ${card.en}` : ''].filter(Boolean).join(', ');
+  sheet.onclose = null;
   sheet.innerHTML = `<div class="card-top"></div>
     <h2>${esc(card.de)}</h2><p class="meta">${esc(card.set.name)} ${setCode(card.set)} ${esc(label(card))}${info ? `<br>${esc(info)}` : ''}</p>
     <div class="variants"></div><div class="actions"></div>`;
@@ -249,7 +260,7 @@ function showCard(card, scan) {
     const n = store.count(card.id);
     const options = variantsOf(card);
     box.append(el(`<p class="${n ? 'dupe' : 'new'}">${n ? `Hast du schon ${n}×` : 'Fehlt dir noch'}</p>`));
-    if (options.length > 1) {
+    {
       const pick = el('<fieldset class="pick"><legend>Welche Ausführung?</legend></fieldset>');
       options.forEach((v, i) => pick.append(el(`<label><input type="radio" name="variant" value="${v}" ${i ? '' : 'checked'}><span>${VARIANTS[v]}</span></label>`)));
       box.append(pick);
@@ -265,6 +276,19 @@ function showCard(card, scan) {
     const wrong = el('<button type="button" class="btn quiet">Falsche Karte</button>');
     wrong.onclick = () => { scan.wrong = true; sheet.close(); };
     actions.append(add, wrong);
+    const others = printsOf(card, scan.ranked);
+    if (others.length) {
+      const box2 = el(`<details class="prints"><summary>Anderes Set? ${others.length === 1 ? '1 weiterer Druck' : `${others.length} weitere Drucke`}</summary><ul class="rows"></ul></details>`);
+      box2.ontoggle = () => {
+        if (!box2.open || box2.lastChild.children.length) return;
+        box2.lastChild.append(...others.map((c) => {
+          const li = el(`<li><button type="button" class="row print"><span class="row-name">${esc(c.set.name)} ${setCode(c.set)}</span><span class="row-side">${esc(label(c))}</span></button></li>`);
+          li.firstChild.onclick = () => showCard(c, scan);
+          return li;
+        }));
+      };
+      actions.before(box2);
+    }
     sheet.onclose = () => scanner?.next({ waitForChange: !scan.wrong });
   } else {
     sheet.onclose = null;
@@ -344,20 +368,20 @@ function showScan() {
         shown = key;
         guesses.replaceChildren(...top.map(({ card }) => {
           const b = el(`<button type="button"><b>${esc(card.de)}</b>${esc(card.set.name)} ${esc(label(card))}</button>`);
-          b.onclick = async () => { mine.paused = true; mine.seen = mine.signature(); hit({ card, certain: false, photo: await mine.photo() }); };
+          b.onclick = async () => { mine.paused = true; mine.seen = mine.signature(); hit({ card, certain: false, ranked, photo: await mine.photo() }); };
           return b;
         }));
       }
     },
     onMatch: (m) => hit(m),
   });
-  const hit = guard(async ({ card, certain, photo }) => {
+  const hit = guard(async ({ card, certain, photo, ranked }) => {
     guesses.replaceChildren();
     shown = '';
     if (scanner !== mine) return;
     if (certain && auto.checked) {
       try { await fileCard(card, variantsOf(card)[0], photo); } finally { mine.next(); }
-    } else { navigator.vibrate?.(20); showCard(card, { photo }); }
+    } else { navigator.vibrate?.(20); showCard(card, { photo, ranked }); }
   });
   mine.start().then(() => {
     const torch = view.querySelector('.torch');
@@ -455,4 +479,8 @@ try {
   console.error(e);
   view.innerHTML = '<p class="note">Das Kartenbuch lässt sich nicht öffnen. Falls du im privaten Modus bist, öffne die App in einem normalen Fenster. Sonst prüfe die Verbindung und lade neu.</p>';
 }
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(console.warn);
+if ('serviceWorker' in navigator) {
+  const update = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (update) toast('Neue Version ist da', 'Neu laden', () => location.reload()); });
+  navigator.serviceWorker.register('sw.js').catch(console.warn);
+}

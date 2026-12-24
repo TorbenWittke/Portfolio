@@ -214,7 +214,7 @@ export class Scanner {
         if (result.match) {
           this.paused = true;
           this.seen = this.signature();
-          this.onMatch({ card: result.match, certain: result.certain, photo: await this.photo() });
+          this.onMatch({ card: result.match, certain: result.certain, ranked: result.ranked, photo: await this.photo() });
         } else this.onProgress({ state: 'reading', ranked: result.ranked, frames: this.vote.frames });
       } catch (e) { console.error(e); await pause(500); }
       await pause(30);

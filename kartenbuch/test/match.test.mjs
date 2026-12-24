@@ -31,6 +31,19 @@ test('Nummer allein reicht nicht', () => {
   assert.equal(v.add({ numberText: '4/102' }).match, null);
 });
 test('fast richtig gelesene Nummer', () => assert.equal(hit('Knogga KP 90', 'SS\n60/1140W'), hit('Knogga KP 90', '60/114')));
+test('Nachdruck mit gleichem Motiv: Nummer oder Set-Code entscheidet', () => {
+  const scan = (numberText) => {
+    const art = new Float32Array(catalog.cards.length);
+    art[catalog.byId.get('sv03-062').index] = 0.95;
+    return new Vote(catalog).add({ art, nameText: 'PHASE 1 Delfinator KP 150', numberText });
+  };
+  assert.equal(scan('M26 DE 003/015').match?.id, 'mcd26-003');
+  assert.equal(scan('G M26DE').match?.id, 'mcd26-003');
+  assert.equal(scan('G OBF DE 062/197').match?.id, 'sv03-062');
+  const open = scan('');
+  assert.equal(open.match, null);
+  assert.deepEqual(open.ranked.slice(0, 2).map((r) => r.card.id).sort(), ['mcd26-003', 'sv03-062']);
+});
 test('Suche', () => {
   assert.ok(search(catalog, '006/165').some((c) => c.id === 'sv03.5-006'));
   assert.equal(search(catalog, 'glurak 151')[0].set.id, 'sv03.5');

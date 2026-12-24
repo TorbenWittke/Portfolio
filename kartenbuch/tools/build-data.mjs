@@ -44,6 +44,16 @@ function readObject(file) {
 const tsFiles = (dir) => fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('.ts')) : [];
 // Tippfehler in den Quelldaten
 const SET_NAMES = { swshp: 'SWSH Promokarten' };
+// Sets, die in den Quelldaten noch fehlen. Sobald TCGdex sie fuehrt: hier entfernen und die dortige
+// Set-ID auf diese ID umschreiben, sonst verlieren vorhandene Sammlungen ihre Eintraege.
+// `reprint`: Motive stammen aus frueheren Sets, eigene Bilder gibt es noch nicht.
+const holo = 4; const normal = 1;
+const EXTRA = [{
+  id: 'mcd26', name: "McDonald's Kollektion 2026", en: "McDonald's Collection 2026", code: 'M26', date: '2026-11-03', total: 15, serie: 'mc', alt: 0, reprint: 1,
+  list: [['Silvarro', 'Decidueye', normal], ['Skelabra', 'Chandelure', holo], ['Delfinator', 'Palafin', holo], ['Pikachu', 'Pikachu', holo], ['Mimigma', 'Mimikyu', holo],
+    ['Lucario', 'Lucario', holo], ['Resladero', 'Hawlucha', normal], ['Despotar', 'Tyranitar', holo], ['Absol', 'Absol', normal], ['Zoroark', 'Zoroark', normal],
+    ['Metagross', 'Metagross', normal], ['Jirachi', 'Jirachi', holo], ['Evoli', 'Eevee', normal], ['Relaxo', 'Snorlax', normal], ['Wolly', 'Wooloo', normal]],
+}];
 const natural = new Intl.Collator('en', { numeric: true }).compare;
 const pick = (n) => (typeof n === 'string' ? n : n?.de || n?.en || Object.values(n || {})[0]);
 
@@ -109,6 +119,12 @@ for (const serieFile of tsFiles(path.join(tcgdex, 'data'))) {
         return [c.id, c.de, c.en === c.de ? 0 : c.en, r, c.v];
       }),
     });
+  }
+  for (const { list, ...set } of EXTRA.filter((s) => s.serie === serie.id)) {
+    if (mine.some((s) => s.code === set.code)) throw new Error(`${set.code} steht jetzt in den Quelldaten, bitte EXTRA anpassen`);
+    if (!rarities.includes('Promo')) rarities.push('Promo');
+    mine.push({ ...set, cards: list.map(([de, en, v], i) => [String(i + 1).padStart(3, '0'), de, de === en ? 0 : en, rarities.indexOf('Promo'), v]) });
+    total += list.length;
   }
   mine.sort((a, b) => b.date.localeCompare(a.date));
   if (mine.length) { series.push({ id: serie.id, name: pick(serie.name), date: mine[0].date }); sets.push(...mine); }

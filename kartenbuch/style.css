@@ -129,6 +129,9 @@ dialog h2 + p { margin-top: 4px; }
 .actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0 0; }
 .actions .btn { flex: 1 1 auto; }
 
+.row.print { grid-template-columns: 1fr auto; min-height: 48px; }
+.prints .rows { margin-top: 0; max-height: 40dvh; overflow-y: auto; }
+
 /* Kamera */
 .scanning { overflow: hidden; }
 .camera { position: fixed; inset: 0 0 var(--unten); background: #0d1120; color: #fff; display: flex; flex-direction: column; }
