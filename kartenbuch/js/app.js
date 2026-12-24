@@ -1,6 +1,7 @@
 import { buildCatalog, search } from './match.js';
 import * as store from './store.js';
 import { Prices } from './prices.js';
+import { flipBook } from './flip.js';
 import { valueChart } from './chart.js';
 import { Scanner } from './scanner.js';
 import { Looks, SIZE } from './look.js';
@@ -64,16 +65,23 @@ function toast(text, action, fn) {
 }
 const guard = (fn) => async (...a) => { try { return await fn(...a); } catch (e) { console.error(e); toast(e?.name === 'QuotaExceededError' ? 'Der Speicher auf dem Handy ist voll. Die Änderung wurde nicht gespeichert.' : `Hat nicht geklappt: ${e?.message || e}`); } };
 
+const originalOf = (card) => (card.like?.length ? catalog.cards[card.like[0]] : card);
+function imageUrls(card, big) {
+  // Nachdrucke ohne eigenes Bild zeigen den Originaldruck mit demselben Motiv
+  const from = originalOf(card);
+  const num = encodeURIComponent(from.num);
+  const list = ['de', 'en'].map((lang) => `https://assets.tcgdex.net/${lang}/${from.set.serie}/${from.set.id}/${num}/${big ? 'high' : 'low'}.webp`);
+  if (from.set.alt) list.push(`https://images.pokemontcg.io/${from.set.alt}/${encodeURIComponent(from.num.replace(/^0+(?=.)/, ''))}${big ? '_hires' : ''}.png`);
+  return list;
+}
+
 // Bildquellen der Reihe nach probieren, am Ende das eigene Foto
-function cardImage(card, big) {
+function cardImage(card, big, eager = big) {
   const box = el(`<span class="art"><span class="blank"><b>${esc(card.num)}</b>${esc(card.de)}</span></span>`);
-  const q = big ? 'high.webp' : 'low.webp';
-  const path = `${card.set.serie}/${card.set.id}/${encodeURIComponent(card.num)}/${q}`;
-  const list = [`https://assets.tcgdex.net/de/${path}`, `https://assets.tcgdex.net/en/${path}`];
-  if (card.set.alt) list.push(`https://images.pokemontcg.io/${card.set.alt}/${encodeURIComponent(card.num.replace(/^0+(?=.)/, ''))}${big ? '_hires' : ''}.png`);
+  const list = imageUrls(card, big);
   const img = new Image();
   img.alt = card.de;
-  img.loading = big ? 'eager' : 'lazy';
+  img.loading = eager ? 'eager' : 'lazy';
   img.decoding = 'async';
   const own = async () => {
     const blob = await store.getPhoto(card.id).catch(() => null);
@@ -90,7 +98,7 @@ function cardImage(card, big) {
   img.onload = () => box.classList.add('ready');
   img.onerror = next;
   box.append(img);
-  if (setting('eigeneFotos')) own().then((ok) => ok || next()); else next();
+  if (setting('eigeneFotos') || originalOf(card) !== card) own().then((ok) => ok || next()); else next();
   return box;
 }
 
@@ -249,10 +257,10 @@ function showLists() {
 function pocket(card) {
   const n = store.count(card.id);
   const b = el(`<button type="button" class="pocket ${n ? 'full' : ''}" aria-label="${esc(card.de)}, Nummer ${esc(card.num)}, ${n ? `${n} vorhanden` : 'fehlt'}"></button>`);
+  b.append(cardImage(card, false, true));
   if (n) {
-    b.append(cardImage(card));
     if (n > 1) b.append(el(`<span class="times">${n}×</span>`));
-  } else b.append(el(`<span class="empty"><b>${esc(card.num)}</b>${esc(card.de)}${prices.of(card) ? `<small>${euro(prices.of(card))}</small>` : ''}</span>`));
+  } else b.append(el(`<span class="tag"><b>${esc(card.num)}</b>${prices.of(card) ? euro(prices.of(card)) : ''}</span>`));
   b.onclick = () => showCard(card);
   return b;
 }
@@ -264,13 +272,33 @@ function rowFor(card, { note, side, sub = '' }) {
   return li;
 }
 
+// Kartenbilder eines Sets im Hintergrund aufs Handy legen. Mobile Daten bleiben unangetastet.
+async function stock(cards, wanted) {
+  const net = navigator.connection;
+  if (net?.saveData || net?.type === 'cellular' || !navigator.onLine || !navigator.serviceWorker?.controller) return;
+  const cache = await caches.open('kartenbilder');
+  const todo = [...cards];
+  const work = async () => {
+    while (todo.length && wanted()) {
+      const urls = imageUrls(todo.shift());
+      if ((await Promise.all(urls.map((u) => cache.match(u)))).some(Boolean)) continue;
+      // Der Service Worker legt jedes geladene Bild ab
+      for (const url of urls) if ((await fetch(url).catch(() => null))?.ok) break;
+    }
+  };
+  await Promise.all([work(), work(), work()]);
+}
+
+const openPage = new Map(); // Set -> zuletzt aufgeschlagene Seite
 let missingSort = 'nummer';
 let setMode = 'alle';
 function showSet(id) {
   const set = catalog.sets.get(id);
   if (!set) { location.hash = '#/buch'; return; }
+  const here = location.hash;
+  let stocked = false;
   const draw = (keep) => {
-    const oldScroll = keep ? view.querySelector('.pages')?.scrollLeft || 0 : 0;
+    if (!keep) openPage.delete(id);
     const have = ownedIn(set);
     const missing = set.cards.length - have;
     view.innerHTML = `
@@ -307,29 +335,31 @@ function showSet(id) {
     }
     const cards = setMode === 'habe' ? set.cards.filter((c) => store.owned.has(c.id)) : set.cards;
     if (!cards.length) { view.append(el('<p class="note">Aus diesem Set hast du noch keine Karte abgelegt.</p>')); return; }
-    const pages = el('<div class="pages" tabindex="0" aria-label="Ordnerseiten"></div>');
     const total = Math.ceil(cards.length / 9);
-    for (let i = 0; i < total; i++) {
-      const sleeve = el(`<section class="sleeve" aria-label="Seite ${i + 1} von ${total}"><div class="holes" aria-hidden="true"><i></i><i></i><i></i></div><div class="pockets"></div></section>`);
-      sleeve.lastChild.append(...cards.slice(i * 9, i * 9 + 9).map(pocket));
-      pages.append(sleeve);
-    }
     const turner = el('<div class="turner"><button type="button" aria-label="Seite zurück"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 5-7 7 7 7"/></svg></button><output></output><button type="button" aria-label="Seite vor"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 5 7 7-7 7"/></svg></button></div>');
-    view.append(pages, turner);
-    pages.scrollLeft = oldScroll;
-    const step = () => (pages.children[1] ? pages.children[1].offsetLeft - pages.children[0].offsetLeft : pages.clientWidth);
-    const update = () => {
-      const atEnd = pages.scrollLeft + pages.clientWidth >= pages.scrollWidth - 4;
-      turner.querySelector('output').textContent = `Seite ${atEnd ? total : Math.min(total, Math.round(pages.scrollLeft / step()) + 1)} von ${total}`;
-      turner.firstChild.disabled = pages.scrollLeft < 4;
-      turner.lastChild.disabled = atEnd;
+    const update = (i) => {
+      openPage.set(id, i);
+      turner.querySelector('output').textContent = `Seite ${i + 1} von ${total}`;
+      turner.firstChild.disabled = i === 0;
+      turner.lastChild.disabled = i === total - 1;
     };
-    pages.onscroll = update;
-    turner.firstChild.onclick = () => pages.scrollBy({ left: -step() });
-    turner.lastChild.onclick = () => pages.scrollBy({ left: step() });
-    update();
+    const flip = flipBook({
+      total,
+      start: openPage.get(id) || 0,
+      make: (i) => {
+        const sleeve = el(`<section class="sleeve" aria-label="Seite ${i + 1} von ${total}"><div class="holes" aria-hidden="true"><i></i><i></i><i></i></div><div class="pockets"></div></section>`);
+        sleeve.lastChild.append(...cards.slice(i * 9, i * 9 + 9).map(pocket));
+        return sleeve;
+      },
+      onturn: update,
+    });
+    view.append(flip.book, turner);
+    turner.firstChild.onclick = () => flip.go(flip.at - 1);
+    turner.lastChild.onclick = () => flip.go(flip.at + 1);
+    update(flip.at);
+    if (!stocked) { stocked = true; setTimeout(() => stock(set.cards, () => location.hash === here).catch(console.warn), 2500); }
   };
-  draw();
+  draw(true);
   refresh = () => draw(true);
 }
 
@@ -380,7 +410,7 @@ sheet.addEventListener('click', (e) => { if (e.target === sheet && !sheet.classL
 
 // scan: { photo } wenn die Karte gerade gescannt wurde
 function showCard(card, scan) {
-  const info = [RARITY[card.rarity] ?? card.rarity, card.en !== card.de ? `englisch ${card.en}` : ''].filter(Boolean).join(', ');
+  const info = [RARITY[card.rarity] ?? card.rarity, card.en !== card.de ? `englisch ${card.en}` : '', card.like?.length ? `Motiv aus ${catalog.cards[card.like[0]].set.name}` : ''].filter(Boolean).join(', ');
   sheet.onclose = null;
   sheet.classList.toggle('scanned', Boolean(scan));
   sheet.innerHTML = `<div class="card-top"></div>
