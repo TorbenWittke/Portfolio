@@ -139,7 +139,8 @@ export class Vote {
     const hints = first ? (first.art >= 0.7) + (first.name >= 0.65) + (first.number >= 0.7) : 0;
     // certain: zwei unabhaengige Hinweise und deutlicher Abstand
     const certain = hints >= 2 && lead >= 0.3;
-    const sure = certain || (this.frames >= 3 && hints >= 2 && lead >= 0.18) || (this.frames >= 3 && first?.art >= 0.85 && lead >= 0.3);
+    const sure = certain || (this.frames >= 3 && hints >= 2 && lead >= 0.18) 
+      || (this.frames >= 3 && first?.art >= 0.72 && lead >= 0.25);
     return { ranked: ranked.slice(0, 6), match: sure ? first.card : null, certain };
   }
 }

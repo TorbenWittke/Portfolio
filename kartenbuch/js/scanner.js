@@ -30,8 +30,9 @@ const PASSES = [
   { grow: -0.006, psm: '7', px: 60, invert: false },
   { grow: 0.02, psm: '11', px: 130, invert: false },
 ];
-// Leicht verschobene und skalierte Zuschnitte fuer den Motivvergleich [dx, dy, Skalierung]
-const VIEWS = [[0, 0, 1], [0.02, 0, 1], [-0.02, 0, 1], [0, 0.015, 1], [0, -0.015, 1], [0, 0, 0.96], [0, 0, 1.03]];
+// Ausgangslagen fuer die Suche nach der Karte [Versatz x, Versatz y, Groesse, Drehung in rad]
+const STARTS = [[0, 0, 1, 0], [0.03, 0, 1, 0], [-0.03, 0, 1, 0], [0, 0.025, 1, 0], [0, -0.025, 1, 0], [0, 0, 0.94, 0], [0, 0, 1.05, 0], [0, 0, 1, 0.025], [0, 0, 1, -0.025]];
+const MARGIN = 1.14; // etwas mehr als den Rahmen aufnehmen
 
 export class Scanner {
   constructor({ video, frame, catalog, looks, onProgress, onMatch }) {
@@ -39,7 +40,7 @@ export class Scanner {
     this.vote = new Vote(catalog);
     this.canvas = document.createElement('canvas');
     this.running = false;
-    this.busy = document.createElement('canvas');
+    for (const k of ['raw', 'small', 'shot']) this[k] = document.createElement('canvas');
     this.tick = 0;
   }
 
@@ -84,18 +85,39 @@ export class Scanner {
   // Karte aus dem laufenden Bild festhalten, damit alle Schritte dasselbe Bild auswerten
   grab() {
     const r = this.region();
-    this.busy.width = Math.min(1400, Math.round(r.w)); this.busy.height = Math.round((this.busy.width * r.h) / r.w);
-    this.busy.getContext('2d').drawImage(this.video, r.x, r.y, r.w, r.h, 0, 0, this.busy.width, this.busy.height);
+    const full = this.raw; const small = this.small;
+    full.width = Math.min(1500, Math.round(r.w * MARGIN)); full.height = Math.round((full.width * r.h) / r.w);
+    full.getContext('2d').drawImage(this.video, r.x - (r.w * (MARGIN - 1)) / 2, r.y - (r.h * (MARGIN - 1)) / 2, r.w * MARGIN, r.h * MARGIN, 0, 0, full.width, full.height);
+    small.width = 330; small.height = 461;
+    const g = small.getContext('2d');
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(full, 0, 0, 330, 461);
   }
 
-  view([dx, dy, scale]) {
-    const { width, height } = this.busy;
-    const w = width * scale; const h = height * scale;
-    return look((g, W, H) => g.drawImage(this.busy, (width - w) / 2 + dx * width, (height - h) / 2 + dy * height, w, h, 0, 0, W, H));
+  // Zeichnet die Karte in der angegebenen Lage gerade und formatfuellend
+  place(g, w, h, source, [x, y, size, turn]) {
+    g.save();
+    g.translate(w / 2, h / 2);
+    g.scale(1 / size, 1 / size);
+    g.rotate(-turn);
+    g.translate(-x * w, -y * h);
+    g.drawImage(source, (-w * MARGIN) / 2, (-h * MARGIN) / 2, w * MARGIN, h * MARGIN);
+    g.restore();
+  }
+
+  // Motiv vergleichen und das Bild danach gerade ruecken
+  align() {
+    const found = this.looks?.locate((p) => look((g, w, h) => this.place(g, w, h, this.small, p)), STARTS);
+    const place = found?.best > 0.5 ? found.place : STARTS[0];
+    this.shot.width = Math.round(this.raw.width / MARGIN); this.shot.height = Math.round(this.raw.height / MARGIN);
+    const g = this.shot.getContext('2d');
+    g.imageSmoothingQuality = 'high';
+    this.place(g, this.shot.width, this.shot.height, this.raw, place);
+    return found?.art;
   }
 
   async read(worker, part, { px: height, psm, invert }) {
-    const shot = this.busy;
+    const { shot } = this;
     const [x, y, w, h] = part;
     const width = Math.round((height * w * shot.width) / (h * shot.height));
     const c = this.canvas;
@@ -132,11 +154,10 @@ export class Scanner {
     g.drawImage(this.video, r.x, r.y, r.w, r.h, 0, 0, 12, 16);
     return g.getImageData(0, 0, 12, 16).data;
   }
-  changed() {
-    if (!this.seen) return true;
+  changed(before = this.seen) {
     const now = this.signature();
     let sum = 0;
-    for (let i = 0; i < now.length; i += 4) sum += Math.abs(now[i] - this.seen[i]) + Math.abs(now[i + 1] - this.seen[i + 1]) + Math.abs(now[i + 2] - this.seen[i + 2]);
+    for (let i = 0; i < now.length; i += 4) sum += Math.abs(now[i] - before[i]) + Math.abs(now[i + 1] - before[i + 1]) + Math.abs(now[i + 2] - before[i + 2]);
     return sum / (now.length / 4 * 3) > 22;
   }
 
@@ -177,15 +198,18 @@ export class Scanner {
       this.tick++;
       try {
         const pass = PASSES[this.tick % PASSES.length];
+        // Neue Karte im Rahmen? Dann nichts vom vorherigen Stand uebernehmen
+        if (this.last && this.changed(this.last)) this.vote.reset();
+        this.last = this.signature();
         this.grab();
         const g = pass.grow;
         const wide = ([x, y, w, h]) => [x - g, y - g / 2, w + 2 * g, h + g];
-        const art = this.looks?.compare(VIEWS.map((v) => this.view(v)));
+        const art = this.align();
         const nameText = await this.read(worker, NAME[this.tick % 2], { px: this.tick % 2 ? 60 : 130, psm: this.tick % 2 ? '6' : '11', invert: pass.invert });
         const left = await this.read(worker, wide(LEFT), pass);
         const right = await this.read(worker, wide(RIGHT), pass);
         if (!this.running || this.stream !== session) return;
-        if (this.paused) continue;
+        if (this.paused || this.changed(this.last)) continue; // inzwischen bewegt oder gewechselt
         const result = this.vote.add({ art, nameText, numberText: `${left}\n${right}` });
         if (result.match) {
           this.paused = true;

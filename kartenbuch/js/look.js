@@ -76,6 +76,43 @@ export class Looks {
     }
     return best;
   }
+
+  // Aehnlichkeit zu wenigen ausgewaehlten Karten: bester Wert
+  bestOf(view, list) {
+    const q = Float32Array.from(view, (x, k) => x * this.weight[k]);
+    const len = Math.hypot(...q) || 1;
+    let best = -1;
+    for (const i of list) {
+      let s = 0;
+      for (let k = 0, p = i * SIZE; k < SIZE; k++) s += q[k] * this.unit[p++];
+      if (s > best) best = s;
+    }
+    return best / len;
+  }
+
+  // Sucht die genaue Lage der Karte im Bild. view(lage) liefert den Fingerabdruck fuer
+  // [Versatz x, Versatz y, Groesse, Drehung]; Ergebnis: Aehnlichkeiten und beste Lage.
+  locate(view, starts) {
+    const views = starts.map(view);
+    const art = this.compare(views);
+    const top = [...art.keys()].sort((a, b) => art[b] - art[a]).slice(0, 40);
+    let place = starts[0]; let best = -1;
+    views.forEach((v, i) => { const s = this.bestOf(v, top); if (s > best) { best = s; place = starts[i]; } });
+    let step = [0.018, 0.013, 0.025, 0.018];
+    for (let round = 0; round < 4; round++) {
+      for (let k = 0; k < 4; k++) for (const sign of [1, -1]) {
+        const p = place.slice();
+        p[k] += sign * step[k];
+        const s = this.bestOf(view(p), top);
+        if (s > best) { best = s; place = p; break; }
+      }
+      if (round) step = step.map((x) => x * 0.6);
+    }
+    const fine = this.compare([view(place)]);
+    for (let i = 0; i < art.length; i++) if (fine[i] > art[i]) art[i] = fine[i];
+    return { art, place, best };
+  }
+
   normalise() {
     const u = new Float32Array(this.data.length);
     for (let i = 0; i < this.n; i++) {
