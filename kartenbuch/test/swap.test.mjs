@@ -6,7 +6,8 @@ const known = (id) => !/fremd/.test(id);
 test('Tausch-Link ueberlebt Hin- und Rueckweg', async () => {
   const owned = new Map([['sv03.5-006', { n: { 4: 3 } }], ['tk-bw-e-14', { n: { 1: 1 } }], ['smp-SM94', { n: { 1: 2, 2: 2 } }]]);
   const r = await unpack(await pack(owned, new Set(['base1-4'])), known);
-  assert.deepEqual([...r.owned].sort(), [...owned.keys()].sort());
+  assert.deepEqual([...r.owned].sort(), [['sv03.5-006', 4], ['tk-bw-e-14', 1], ['smp-SM94', 3]].sort());
+  assert.ok(Math.abs(Date.now() - r.at) < 5000);
   assert.deepEqual(r.spare, [{ id: 'sv03.5-006', v: 4, n: 2 }, { id: 'smp-SM94', v: 1, n: 1 }, { id: 'smp-SM94', v: 2, n: 1 }]);
   assert.deepEqual([...r.wishes], ['base1-4']);
 });
@@ -31,4 +32,9 @@ test('Vorschlag ist auf beiden Seiten aehnlich viel wert', () => {
   const [c, d] = fair(l(9000, 100), l(110, 95));
   assert.ok(sum(c) === 100 && sum(d) > 0 && sum(d) <= 110);
   assert.deepEqual(fair([], l(5)), [[], []]);
+});
+test('Aeltere Links ohne Ausfuehrungen und Datum gehen weiter', async () => {
+  const old = Buffer.from(await new Response(new Blob([JSON.stringify({ v: 1, o: { base1: '4,58' }, d: [['base1-4', 4, 1]], w: [] })]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer()).toString('base64url');
+  const r = await unpack(old, known);
+  assert.deepEqual([[...r.owned], r.at, r.spare.length], [[['base1-4', 0], ['base1-58', 0]], 0, 1]);
 });

@@ -287,15 +287,23 @@ async function showSwap(data) {
   if (location.hash !== here) return;
   const key = (x) => `${x.card.id}/${x.v}`;
   const byWorth = (wishes) => (a, b) => wishes.has(b.card.id) - wishes.has(a.card.id) || b.each - a.each;
-  const get = you.spare.map(({ id, v, n }) => { const card = catalog.byId.get(id); return { card, v, n, each: prices.of(card, v) }; }).filter((x) => !store.owned.has(x.card.id)).sort(byWorth(store.wishes));
-  const give = sparesOf().filter((x) => !you.owned.has(x.card.id)).sort(byWorth(you.wishes));
+  // Alle Doppelten zeigen: zuerst, was der anderen Seite fehlt, danach, was sie schon hat
+  const youHave = ({ card, v }) => you.owned.has(card.id) && (!you.owned.get(card.id) || Boolean(you.owned.get(card.id) & v));
+  const split = (list, has, wishes) => { list.sort(byWorth(wishes)); return [list.filter((x) => !has(x)), list.filter(has)]; };
+  const offered = you.spare.map(({ id, v, n }) => { const card = catalog.byId.get(id); return { card, v, n, each: prices.of(card, v) }; });
+  const [getNew, getMore] = split(offered, (x) => store.countOf(x.card.id, x.v) > 0, store.wishes);
+  const [giveNew, giveMore] = split(sparesOf(), youHave, you.wishes);
+  const get = [...getNew, ...getMore]; const give = [...giveNew, ...giveMore];
   const picked = new Set();
   const chosen = (l) => l.filter((x) => picked.has(key(x)));
   const total = (l) => l.reduce((s, x) => s + x.each, 0);
-  const side = (id, title, list, empty) => `<h2>${title} (${list.length})</h2>${list.length ? `<ul class="rows" id="${id}"></ul>` : `<p class="note">${empty}</p>`}`;
-  view.innerHTML = `${dex('Tauschen', `<div class="scale"><div><span>Du gibst</span><strong id="out"></strong></div><div><span>Du bekommst</span><strong id="in"></strong></div></div><p class="verdict" role="status"></p><button type="button" class="btn" id="fair" ${get.length && give.length ? '' : 'hidden'}>Fairen Tausch vorschlagen</button>`)}
-    <div class="page">${side('get', 'Das fehlt dir', get, store.owned.size ? 'Dein Gegenüber hat gerade keine doppelten Karten, die dir fehlen.' : 'Dein Gegenüber hat gerade keine doppelten Karten.')}
-      ${side('give', 'Das fehlt deinem Gegenüber', give, store.owned.size ? 'Du hast gerade keine doppelten Karten, die deinem Gegenüber fehlen.' : 'Scanne zuerst deine eigenen Karten. Öffne danach diesen Link noch einmal, dann siehst du, was du anbieten kannst.')}
+  const part = (id, title, list) => (list.length ? `<h3>${title} (${list.length})</h3><ul class="rows" id="${id}"></ul>` : '');
+  const side = (id, title, fresh, more, had, empty) => `<h2>${title}</h2>${part(id, had[0], fresh)}${part(`${id}-more`, had[1], more)}${fresh.length || more.length ? '' : `<p class="note">${empty}</p>`}`;
+  const both = get.length && give.length;
+  view.innerHTML = `${dex('Tauschen', `<div class="scale"><div><span>Du gibst</span><strong id="out"></strong></div><div><span>Du bekommst</span><strong id="in"></strong></div></div><p class="verdict" role="status"></p><button type="button" class="btn" id="fair" ${both ? '' : 'hidden'}>Fairen Tausch vorschlagen</button>`)}
+    <div class="page">${side('get', 'Doppelte von deinem Gegenüber', getNew, getMore, ['Fehlt dir noch', 'Hast du schon'], 'In diesem Link stehen keine doppelten Karten.')}
+      ${side('give', 'Deine Doppelten', giveNew, giveMore, ['Fehlt deinem Gegenüber', 'Hat dein Gegenüber schon'], store.owned.size ? 'Du hast gerade keine Karte doppelt. Ab der zweiten gleichen Karte kannst du sie hier anbieten.' : 'Scanne zuerst deine eigenen Karten. Öffne danach diesen Link noch einmal, dann siehst du, was du anbieten kannst.')}
+      <p class="fine">${you.at ? `Der Link zeigt den Stand vom ${new Date(you.at).toLocaleString('de-DE', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })} Uhr. ` : ''}Kommen neue Karten dazu, muss dein Gegenüber einen neuen Link schicken.</p>
       <div class="actions" id="deal" hidden><button type="button" class="btn quiet" id="send">Vorschlag schicken</button><button type="button" class="btn quiet" id="book">Tausch ist erledigt</button></div></div>`;
   view.querySelector('.gear').onclick = showSettings;
   refresh = () => {};
@@ -304,13 +312,13 @@ async function showSwap(data) {
     view.querySelector('#out').textContent = euro(a);
     view.querySelector('#in').textContent = euro(b);
     const gap = Math.abs(a - b);
-    view.querySelector('.verdict').textContent = !picked.size ? 'Tippe Karten an oder lass dir einen Tausch vorschlagen.'
+    view.querySelector('.verdict').textContent = !picked.size ? (both ? 'Tippe Karten an oder lass dir einen Tausch vorschlagen.' : get.length || give.length ? 'Tippe die Karten an, die ihr tauschen wollt.' : 'Hier gibt es gerade nichts zu tauschen.')
       : gap <= Math.max(50, Math.max(a, b) * 0.1) ? '✓ Fairer Tausch' : a > b ? `Du gibst ${euro(gap)} mehr, als du bekommst.` : `Du bekommst ${euro(gap)} mehr, als du gibst.`;
     view.querySelector('#deal').hidden = !picked.size;
     view.querySelectorAll('.rows [aria-pressed]').forEach((x) => x.setAttribute('aria-pressed', picked.has(x.dataset.key)));
   };
   const fill = (id, list, wishes) => view.querySelector(id)?.append(...list.map((x) => {
-    const li = rowFor(x.card, { note: `${x.card.set.name}, ${VARIANTS[x.v]}${wishes.has(x.card.id) ? ', auf der Wunschliste' : ''}`, side: price(x.each) });
+    const li = rowFor(x.card, { note: `${x.card.set.name}, ${VARIANTS[x.v]}${wishes.has(x.card.id) ? ', auf der Wunschliste' : ''}`, side: price(x.each), sub: `${x.n} übrig` });
     const b = li.firstChild;
     b.dataset.key = key(x);
     b.classList.add('select');
@@ -318,11 +326,15 @@ async function showSwap(data) {
     b.onclick = () => { if (!picked.delete(key(x))) picked.add(key(x)); update(); };
     return li;
   }));
-  fill('#get', get, store.wishes);
-  fill('#give', give, you.wishes);
+  fill('#get', getNew, store.wishes);
+  fill('#get-more', getMore, store.wishes);
+  fill('#give', giveNew, you.wishes);
+  fill('#give-more', giveMore, you.wishes);
   view.querySelector('#fair').onclick = () => {
     picked.clear();
-    const [a, b] = fair(give, get);
+    // Moeglichst nur Karten, die der anderen Seite wirklich fehlen
+    let [a, b] = fair(giveNew, getNew);
+    if (!a.length) [a, b] = fair(give, get);
     for (const x of [...a, ...b]) picked.add(key(x));
     update();
     if (!picked.size) toast('Dafür passen die Werte zu schlecht zusammen. Wähle selbst aus.');

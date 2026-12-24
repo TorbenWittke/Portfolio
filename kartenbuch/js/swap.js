@@ -18,28 +18,32 @@ async function pipe(bytes, stream) {
 
 // owned: Karten-ID -> { n: { Ausfuehrung: Anzahl } }
 export async function pack(owned, wishes) {
-  const o = {}; const d = [];
+  const o = {}; const m = {}; const d = [];
   for (const [id, { n }] of owned) {
     const cut = id.lastIndexOf('-');
     (o[id.slice(0, cut)] ??= []).push(id.slice(cut + 1));
+    (m[id.slice(0, cut)] ??= []).push(Object.keys(n).reduce((x, v) => x | v, 0)); // vorhandene Ausfuehrungen
     for (const [v, k] of Object.entries(n)) if (k > 1) d.push([id, Number(v), k - 1]);
   }
-  for (const set in o) o[set] = o[set].join();
-  const json = new TextEncoder().encode(JSON.stringify({ v: 1, o, d, w: [...wishes] }));
+  for (const set in o) { o[set] = o[set].join(); m[set] = m[set].join(); }
+  const json = new TextEncoder().encode(JSON.stringify({ v: 1, t: Date.now(), o, m, d, w: [...wishes] }));
   return b64(await pipe(json, new CompressionStream('deflate-raw')));
 }
 
-// Liefert { owned: Set, spare: [{ id, v, n }], wishes: Set }; Unbekanntes faellt weg
+// Liefert { owned: Map ID -> Ausfuehrungen (0 = unbekannt), at, spare: [{ id, v, n }], wishes: Set }; Unbekanntes faellt weg
 export async function unpack(text, knownId) {
   let data;
   try { data = JSON.parse(new TextDecoder().decode(await pipe(unb64(text), new DecompressionStream('deflate-raw')))); } catch (e) {
     throw /zu groß/.test(e.message) ? e : new Error('Der Tausch-Link ist unvollständig. Lass ihn dir noch einmal schicken.');
   }
   if (data?.v !== 1 || typeof data.o !== 'object' || !data.o) throw new Error('Diesen Tausch-Link kennt die App nicht.');
-  const owned = new Set(Object.entries(data.o).flatMap(([set, nums]) => String(nums).split(',').map((x) => `${set}-${x}`)).filter(knownId));
+  const owned = new Map(Object.entries(data.o).flatMap(([set, nums]) => {
+    const masks = String(data.m?.[set] ?? '').split(',');
+    return String(nums).split(',').map((x, i) => [`${set}-${x}`, Number(masks[i]) & 15]);
+  }).filter(([id]) => knownId(id)));
   const spare = (Array.isArray(data.d) ? data.d : []).filter((x) => Array.isArray(x) && knownId(x[0]) && [1, 2, 4, 8].includes(x[1]) && Number.isInteger(x[2]) && x[2] > 0)
     .map(([id, v, n]) => ({ id, v, n: Math.min(n, 999) }));
-  return { owned, spare, wishes: new Set((Array.isArray(data.w) ? data.w : []).filter(knownId)) };
+  return { owned, at: Number.isFinite(data.t) && data.t > 0 && data.t < 8e15 ? data.t : 0, spare, wishes: new Set((Array.isArray(data.w) ? data.w : []).filter(knownId)) };
 }
 
 // Sucht zwei moeglichst gleich teure Stapel. Eintraege haben { each } in Cent; liefert je Seite die gewaehlten.

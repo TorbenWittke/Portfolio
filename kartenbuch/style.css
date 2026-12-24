@@ -288,6 +288,8 @@ dialog h2 + p { margin-top: 5px; }
 .scale span { color: var(--leise); }
 .scale strong { display: block; font: 700 28px/1.2 var(--technik); color: var(--energie); font-variant-numeric: tabular-nums; }
 .verdict { margin-top: 8px; font-weight: 600; min-height: 1.45em; }
+#view h3 { margin: 16px 0 4px; font: 600 16px/1.3 var(--technik); color: var(--holo); }
+.partner + .page { margin-top: 16px; }
 .select { padding-left: 8px; padding-right: 8px; }
 .select[aria-pressed=true] { background: #5fe3ff1f; box-shadow: inset 4px 0 0 var(--holo); }
 

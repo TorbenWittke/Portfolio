@@ -8,7 +8,7 @@ Pokémon-Karten mit der Handykamera scannen, in einem virtuellen Sammelordner ab
 - **Wert:** Gesamtwert der Sammlung, Verlauf, Preisliste aller Karten, auch als Tabelle (CSV) zum Speichern.
 - **Fehlliste:** Pro Set filtern, nach Preis sortieren und teilen. Oben steht, was die fehlenden Karten zusammen kosten.
 - **Listen:** Wunschliste mit Gesamtkosten und Doppelte mit Tauschwert, beide zum Teilen.
-- **Tauschen ohne Konto:** Der Tausch-Link enthält die Kartenliste, die Doppelten und die Wünsche gepackt im Link selbst (hinter dem `#`, das der Browser nicht an den Server schickt). Wer ihn öffnet, sieht passende Karten für beide Seiten und einen fairen Vorschlag.
+- **Tauschen ohne Konto:** Der Tausch-Link enthält die Kartenliste, die Doppelten und die Wünsche gepackt im Link selbst (hinter dem `#`, das der Browser nicht an den Server schickt). Wer ihn öffnet, sieht die Doppelten beider Seiten, die fehlenden zuerst, und einen fairen Vorschlag.
 - **Ausführungen und Doppelte:** Normal, Reverse Holo, Holo und 1. Edition werden getrennt gezählt.
 - **Suche:** Deutscher oder englischer Name, Setname oder Nummer.
 - **Sicherung:** Sammlung samt eigener Scans als Datei speichern und wieder laden. Die App erinnert daran.
