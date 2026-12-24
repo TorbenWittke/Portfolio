@@ -202,9 +202,22 @@ dialog h2 + p { margin-top: 5px; }
 .pick :focus-visible + span { outline: 3px solid var(--holo); outline-offset: 2px; }
 .actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0 0; }
 .actions .btn { flex: 1 1 auto; }
-.row.print { grid-template-columns: 1fr auto; min-height: 50px; }
-.prints summary { background: #071726; font-size: 16px; }
-.prints .rows { max-height: 40dvh; overflow-y: auto; }
+/* Nach dem Scan: Set waehlen, Knoepfe bleiben unten sichtbar */
+.sets-pick { margin-top: 16px; }
+.sets-pick h3 { margin: 0; font: 700 19px/1.2 var(--technik); }
+.sets-pick p { color: var(--leise); font-size: 15px; }
+.strip { display: flex; gap: 10px; overflow-x: auto; margin: 8px -20px 0; padding: 4px 20px 8px; scrollbar-width: none; }
+.strip::-webkit-scrollbar { display: none; }
+.print { flex: 0 0 116px; padding: 8px; text-align: left; font-size: 14px; line-height: 1.3; color: var(--leise); background: var(--nacht); border-radius: 4px 14px 4px 14px; box-shadow: inset 0 0 0 1px var(--linie); }
+.print[aria-pressed=true] { box-shadow: inset 0 0 0 3px var(--holo); }
+.print { display: flex; flex-direction: column; justify-content: space-between; gap: 8px; }
+.print > .art { width: 76px; margin: 0 auto; }
+.print b { display: block; color: var(--text); }
+.print .blank b { font-size: 17px; }
+.print strong { display: block; font: 700 15px/1.4 var(--technik); color: var(--energie); }
+.scanned .card-top .art { width: min(40%, 21dvh); }
+.scanned .card-top figure { width: min(40%, 21dvh); }
+.scanned .actions { position: sticky; bottom: calc(-20px - env(safe-area-inset-bottom)); margin: 14px -20px calc(-20px - env(safe-area-inset-bottom)); padding: 12px 20px calc(16px + env(safe-area-inset-bottom)); background: var(--glas); border-top: 1px solid var(--linie); }
 
 /* Kamera */
 .scanning { overflow: hidden; }

@@ -376,17 +376,20 @@ function showSearch() {
 
 // ---------- Einzelne Karte ----------
 function openSheet() { if (!sheet.open) sheet.showModal(); sheet.scrollTop = 0; }
-sheet.addEventListener('click', (e) => { if (e.target === sheet) sheet.close(); });
+sheet.addEventListener('click', (e) => { if (e.target === sheet && !sheet.classList.contains('scanned')) sheet.close(); });
 
 // scan: { photo } wenn die Karte gerade gescannt wurde
 function showCard(card, scan) {
   const info = [RARITY[card.rarity] ?? card.rarity, card.en !== card.de ? `englisch ${card.en}` : ''].filter(Boolean).join(', ');
   sheet.onclose = null;
+  sheet.classList.toggle('scanned', Boolean(scan));
   sheet.innerHTML = `<div class="card-top"></div>
     <h2 tabindex="-1" autofocus>${esc(card.de)}</h2><p class="meta">${esc(card.set.name)} ${setCode(card.set)} ${esc(label(card))}${info ? `<br>${esc(info)}` : ''}</p>
     <a class="price" href="${prices.link(card)}" target="_blank" rel="noopener"><span>Marktwert</span><strong></strong><small>Bei Cardmarket suchen</small></a>
     <div class="variants"></div><div class="actions"></div>`;
   sheet.querySelector('.card-top').append(holo(cardImage(card, true), card));
+  // Zuerst die Ausfuehrungen mit eigenem Marktpreis, die gibt es sicher
+  const options = variantsOf(card).sort((a, b) => prices.exact(card, b) - prices.exact(card, a));
   let shownVariant;
   const top = sheet.querySelector('.card-top');
   const showPrice = (v) => {
@@ -402,7 +405,7 @@ function showCard(card, scan) {
       if (!scan) refresh();
     }).catch(console.warn);
   }
-  showPrice(scan ? variantsOf(card)[0] : Number(Object.keys(store.owned.get(card.id)?.n || {})[0]) || variantsOf(card)[0]);
+  showPrice(scan ? options[0] : Number(Object.keys(store.owned.get(card.id)?.n || {})[0]) || options[0]);
   if (scan?.photo) {
     const u = URL.createObjectURL(scan.photo);
     const shot = el('<figure><img alt="Dein Scan"><figcaption>Dein Scan</figcaption></figure>');
@@ -414,7 +417,6 @@ function showCard(card, scan) {
   const actions = sheet.querySelector('.actions');
   if (scan) {
     const n = store.count(card.id);
-    const options = variantsOf(card);
     box.append(el(`<p class="${n ? 'dupe' : 'new'}">${n ? `Hast du schon ${n}×` : 'Fehlt dir noch'}</p>`));
     {
       const pick = el('<fieldset class="pick"><legend>Welche Ausführung?</legend></fieldset>');
@@ -433,18 +435,25 @@ function showCard(card, scan) {
     const wrong = el('<button type="button" class="btn quiet">Falsche Karte</button>');
     wrong.onclick = () => { scan.wrong = true; sheet.close(); };
     actions.append(add, wrong);
-    const others = printsOf(card, scan.ranked);
-    if (others.length) {
-      const box2 = el(`<details class="prints"><summary>Anderes Set? ${others.length === 1 ? '1 weiterer Druck' : `${others.length} weitere Drucke`}</summary><ul class="rows"></ul></details>`);
-      box2.ontoggle = () => {
-        if (!box2.open || box2.lastChild.children.length) return;
-        box2.lastChild.append(...others.map((c) => {
-          const li = el(`<li><button type="button" class="row print"><span class="row-name">${esc(c.set.name)} ${setCode(c.set)}</span><span class="row-side">${esc(label(c))}</span></button></li>`);
-          li.firstChild.onclick = () => showCard(c, scan);
-          return li;
-        }));
-      };
-      actions.before(box2);
+    // Reihenfolge merken, damit beim Wechseln nichts springt
+    scan.prints ??= [card, ...printsOf(card, scan.ranked)];
+    if (!scan.prints.includes(card)) scan.prints = [card, ...printsOf(card, scan.ranked)];
+    if (scan.prints.length > 1) {
+      const choose = el(`<section class="sets-pick"><h3>Aus welchem Set?</h3><p>Kürzel und Nummer stehen unten auf der Karte.</p><div class="strip" role="group" aria-label="Set wählen"></div></section>`);
+      const strip = choose.lastChild;
+      strip.append(...scan.prints.map((c) => {
+        const b = el(`<button type="button" class="print" aria-pressed="${c === card}"><span><b>${esc(c.set.name)}</b>${setCode(c.set)} ${esc(label(c))}<strong>${price(prices.of(c))}</strong></span></button>`);
+        b.append(cardImage(c));
+        b.onclick = () => {
+          if (c === card) return;
+          const at = [strip.scrollLeft, sheet.scrollTop];
+          showCard(c, scan);
+          sheet.querySelector('.strip').scrollLeft = at[0];
+          sheet.scrollTop = at[1];
+        };
+        return b;
+      }));
+      sheet.querySelector('.price').before(choose);
     }
     sheet.onclose = () => scanner?.next({ waitForChange: !scan.wrong });
   } else {
@@ -506,14 +515,10 @@ function showScan() {
   view.innerHTML = `<div class="camera"><video playsinline muted></video>
     <div class="aim"><div class="frame"><i></i><span class="hint-name">Name</span><span class="hint-num">Nummer</span></div></div>
     <button type="button" class="torch" hidden aria-pressed="false">Licht</button>
-    <div class="scan-panel"><p class="status" role="status">Kamera startet …</p><div class="guesses"></div>
-      <label class="check"><input type="checkbox" id="auto"> Eindeutige Treffer sofort ablegen</label></div></div>`;
+    <div class="scan-panel"><p class="status" role="status">Kamera startet …</p><div class="guesses"></div></div></div>`;
   refresh = () => {};
   const status = view.querySelector('.status');
   const guesses = view.querySelector('.guesses');
-  const auto = view.querySelector('#auto');
-  auto.checked = setting('auto');
-  auto.onchange = () => setting('auto', auto.checked);
   const say = (t) => { if (status.textContent !== t) status.textContent = t; };
   let shown = '';
   const mine = scanner = new Scanner({
@@ -532,20 +537,20 @@ function showScan() {
         shown = key;
         guesses.replaceChildren(...top.map(({ card }) => {
           const b = el(`<button type="button"><b>${esc(card.de)}</b>${esc(card.set.name)} ${esc(label(card))}<strong>${price(prices.of(card))}</strong></button>`);
-          b.onclick = async () => { mine.paused = true; mine.seen = mine.signature(); hit({ card, certain: false, ranked, photo: await mine.photo() }); };
+          b.onclick = async () => { mine.paused = true; mine.seen = mine.signature(); hit({ card, ranked, photo: await mine.photo() }); };
           return b;
         }));
       }
     },
     onMatch: (m) => hit(m),
   });
-  const hit = guard(async ({ card, certain, photo, ranked }) => {
+  const hit = guard(({ card, photo, ranked }) => {
     guesses.replaceChildren();
     shown = '';
     if (scanner !== mine) return;
-    if (certain && auto.checked) {
-      try { await fileCard(card, variantsOf(card)[0], photo); } finally { mine.next(); }
-    } else { navigator.vibrate?.(20); showCard(card, { photo, ranked }); }
+    // Die Karte bleibt stehen, bis Set und Ausfuehrung bestaetigt sind
+    navigator.vibrate?.(20);
+    showCard(card, { photo, ranked });
   });
   mine.start().then(() => {
     const torch = view.querySelector('.torch');
@@ -587,6 +592,7 @@ async function saveFile(file, done) {
 // ---------- Einstellungen ----------
 function showSettings() {
   sheet.onclose = null;
+  sheet.classList.remove('scanned');
   sheet.innerHTML = `<h2>Sicherung und Einstellungen</h2>
     <p>Deine Sammlung liegt nur auf diesem Handy. Sichere sie ab und zu als Datei, damit sie ein neues Handy oder gelöschte Browserdaten übersteht.</p>
     <div class="actions"><button type="button" class="btn" id="save">Sicherung speichern</button>
