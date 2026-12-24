@@ -1,10 +1,10 @@
 // Haelt App, Katalog und Texterkennung offline bereit und merkt sich geladene Kartenbilder.
-const VERSION = 'v6'; // bei jeder Aenderung an den Dateien erhoehen
+const VERSION = 'v7'; // bei jeder Aenderung an den Dateien erhoehen
 const APP = `app-${VERSION}`;
 const IMAGES = 'kartenbilder';
 const FILES = [
   './', 'style.css', 'manifest.webmanifest', 'data/cards.json', 'data/looks.bin', 'data/prices.json', 'icons/icon.svg', 'icons/icon-192.png',
-  'js/app.js', 'js/match.js', 'js/look.js', 'js/store.js', 'js/prices.js', 'js/chart.js', 'js/flip.js', 'js/scanner.js',
+  'js/app.js', 'js/match.js', 'js/look.js', 'js/store.js', 'js/prices.js', 'js/chart.js', 'js/flip.js', 'js/swap.js', 'js/scanner.js',
   'vendor/chakra-600.woff2', 'vendor/chakra-700.woff2', 'vendor/barlow-400.woff2', 'vendor/barlow-600.woff2', 'vendor/tesseract.esm.min.js', 'vendor/worker.min.js', 'vendor/tesseract-core-simd-lstm.wasm.js', 'vendor/deu.traineddata.gz',
 ];
 const IMAGE_HOSTS = ['assets.tcgdex.net', 'images.pokemontcg.io'];

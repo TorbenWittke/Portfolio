@@ -3,13 +3,15 @@
 Pokémon-Karten mit der Handykamera scannen, in einem virtuellen Sammelordner ablegen und sehen, welche Karten noch fehlen.
 
 - **Scannen:** Die App erkennt Karten an Motiv, Name und Sammlernummer. Das passiert komplett auf dem Handy. Die Karte bleibt danach stehen, bis du Set und Ausführung bestätigt hast.
+- **Ganze Ordnerseite:** Neun Karten mit einem Foto erkennen, prüfen und zusammen ablegen. Unsichere Treffer sind gelb markiert.
 - **Buch:** Alle Sets als Ordnerseiten mit neun Taschen zum Umblättern. Vorhandene Karten leuchten, fehlende sind abgedunkelt zu sehen, mit Nummer und Preis. Im WLAN legt die App die Bilder eines geöffneten Sets gleich offline ab.
 - **Wert:** Gesamtwert der Sammlung, Verlauf, Preisliste aller Karten, auch als Tabelle (CSV) zum Speichern.
 - **Fehlliste:** Pro Set filtern, nach Preis sortieren und teilen. Oben steht, was die fehlenden Karten zusammen kosten.
 - **Listen:** Wunschliste mit Gesamtkosten und Doppelte mit Tauschwert, beide zum Teilen.
+- **Tauschen ohne Konto:** Der Tausch-Link enthält die Kartenliste, die Doppelten und die Wünsche gepackt im Link selbst (hinter dem `#`, das der Browser nicht an den Server schickt). Wer ihn öffnet, sieht passende Karten für beide Seiten und einen fairen Vorschlag.
 - **Ausführungen und Doppelte:** Normal, Reverse Holo, Holo und 1. Edition werden getrennt gezählt.
 - **Suche:** Deutscher oder englischer Name, Setname oder Nummer.
-- **Sicherung:** Sammlung samt eigener Scans als Datei speichern und wieder laden.
+- **Sicherung:** Sammlung samt eigener Scans als Datei speichern und wieder laden. Die App erinnert daran.
 
 Die Sammlung liegt nur im Speicher des Handys. Es gibt kein Konto und keinen Server. Ins Internet geht die App nur, um Kartenbilder und aktuelle Preise zu laden. Übertragen wird dabei nur die Kartennummer. Einmal geladene Bilder bleiben offline verfügbar.
 

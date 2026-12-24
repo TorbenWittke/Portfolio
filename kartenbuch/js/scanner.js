@@ -32,6 +32,11 @@ const PASSES = [
 ];
 // Ausgangslagen fuer die Suche nach der Karte [Versatz x, Versatz y, Groesse, Drehung in rad]
 const STARTS = [[0, 0, 1, 0], [0.03, 0, 1, 0], [-0.03, 0, 1, 0], [0, 0.025, 1, 0], [0, -0.025, 1, 0], [0, 0, 0.94, 0], [0, 0, 1.05, 0], [0, 0, 1, 0.025], [0, 0, 1, -0.025]];
+// Ordnerseite: Karten sitzen locker in den Taschen, deshalb weiter suchen
+const PAGE_STARTS = [-0.06, 0, 0.06].flatMap((x) => [-0.05, 0, 0.05].map((y) => [x, y, 1, 0])).concat([[0, 0, 0.92, 0], [0, 0, 1.08, 0], [0, 0, 1, 0.03], [0, 0, 1, -0.03]]);
+const PAGE_MARGIN = 1.3;
+// Seite mit 3 x 3 Karten zu 63 x 88 mm und 4 mm Abstand
+export const PAGE = { w: 3 * 63 + 2 * 4, h: 3 * 88 + 2 * 4 };
 const MARGIN = 1.14; // etwas mehr als den Rahmen aufnehmen
 
 export class Scanner {
@@ -95,13 +100,13 @@ export class Scanner {
   }
 
   // Zeichnet die Karte in der angegebenen Lage gerade und formatfuellend
-  place(g, w, h, source, [x, y, size, turn]) {
+  place(g, w, h, source, [x, y, size, turn], margin = MARGIN) {
     g.save();
     g.translate(w / 2, h / 2);
     g.scale(1 / size, 1 / size);
     g.rotate(-turn);
     g.translate(-x * w, -y * h);
-    g.drawImage(source, (-w * MARGIN) / 2, (-h * MARGIN) / 2, w * MARGIN, h * MARGIN);
+    g.drawImage(source, (-w * margin) / 2, (-h * margin) / 2, w * margin, h * margin);
     g.restore();
   }
 
@@ -169,11 +174,62 @@ export class Scanner {
     return new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.8));
   }
 
+  // Nimmt eine Ordnerseite auf und erkennt ihre neun Taschen nacheinander
+  async readPage(onCell) {
+    this.paused = true;
+    while (this.busy) await new Promise((ok) => setTimeout(ok, 30));
+    if (!this.looks) throw new Error('Die Bilderkennung lädt noch. Versuche es gleich noch einmal.');
+    const session = this.stream;
+    const r = this.region();
+    const still = document.createElement('canvas');
+    still.width = this.video.videoWidth; still.height = this.video.videoHeight;
+    still.getContext('2d').drawImage(this.video, 0, 0);
+    this.video.pause();
+    const worker = await getWorker();
+    const [w, h] = [(r.w * 63) / PAGE.w, (r.h * 88) / PAGE.h];
+    const { raw, small, shot } = this;
+    const cells = [];
+    for (let i = 0; i < 9; i++) {
+      if (!this.running || this.stream !== session) return null;
+      const cx = r.x + (r.w * ((i % 3) * 67 + 31.5)) / PAGE.w;
+      const cy = r.y + (r.h * (Math.floor(i / 3) * 92 + 44)) / PAGE.h;
+      raw.width = Math.round(w * PAGE_MARGIN); raw.height = Math.round(h * PAGE_MARGIN);
+      raw.getContext('2d').drawImage(still, cx - (w * PAGE_MARGIN) / 2, cy - (h * PAGE_MARGIN) / 2, w * PAGE_MARGIN, h * PAGE_MARGIN, 0, 0, raw.width, raw.height);
+      small.width = 330; small.height = 461;
+      const g = small.getContext('2d');
+      g.imageSmoothingQuality = 'high';
+      g.drawImage(raw, 0, 0, 330, 461);
+      const found = this.looks.locate((p) => look((c, a, b) => this.place(c, a, b, small, p, PAGE_MARGIN)), PAGE_STARTS);
+      shot.width = 480; shot.height = 670;
+      const s = shot.getContext('2d');
+      s.imageSmoothingQuality = 'high';
+      this.place(s, 480, 670, raw, found.best > 0.45 ? found.place : PAGE_STARTS[4], PAGE_MARGIN);
+      this.vote.reset();
+      const nameText = await this.read(worker, NAME[1], { px: 60, psm: '6', invert: false });
+      // Aus der Entfernung ist das Motiv verlaesslicher als der gelesene Name
+      const weight = (x) => x.art + 0.2 * x.name;
+      const ranked = this.vote.add({ art: found.art, nameText }).ranked.sort((a, b) => weight(b) - weight(a));
+      const [first, second] = ranked;
+      const cell = {
+        ranked, photo: await new Promise((ok) => { shot.toBlob(ok, 'image/jpeg', 0.8); }),
+        // Unterscheidet sich keine Karte deutlich, soll der Mensch entscheiden
+        card: first && (first.art > 0.73 || (first.art > 0.52 && first.name > 0.65)) ? first.card : null,
+        sure: Boolean(first && weight(first) - (second ? weight(second) : 0) > 0.05 && (first.art > 0.75 || (first.art > 0.6 && first.name > 0.65))),
+      };
+      cells.push(cell);
+      onCell(cells);
+      await new Promise((ok) => { setTimeout(ok, 0); });
+    }
+    this.vote.reset();
+    return cells;
+  }
+
   // Nach einem Treffer: weiter erst, wenn eine andere Karte im Rahmen liegt
   next({ waitForChange = true } = {}) {
     this.vote.reset();
     if (!waitForChange) this.seen = null;
     this.paused = false;
+    if (this.running && this.video.paused) this.video.play().catch(() => {});
   }
 
   async loop() {
@@ -196,6 +252,7 @@ export class Scanner {
         await pause(500); // Karte zur Ruhe kommen lassen
       }
       this.tick++;
+      this.busy = true;
       try {
         const pass = PASSES[this.tick % PASSES.length];
         // Neue Karte im Rahmen? Dann nichts vom vorherigen Stand uebernehmen
@@ -216,7 +273,7 @@ export class Scanner {
           this.seen = this.signature();
           this.onMatch({ card: result.match, certain: result.certain, ranked: result.ranked, photo: await this.photo() });
         } else this.onProgress({ state: 'reading', ranked: result.ranked, frames: this.vote.frames });
-      } catch (e) { console.error(e); await pause(500); }
+      } catch (e) { console.error(e); await pause(500); } finally { this.busy = false; }
       await pause(30);
     }
   }

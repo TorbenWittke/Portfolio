@@ -2,6 +2,7 @@ import { buildCatalog, search } from './match.js';
 import * as store from './store.js';
 import { Prices } from './prices.js';
 import { flipBook } from './flip.js';
+import { fair, pack, unpack } from './swap.js';
 import { valueChart } from './chart.js';
 import { Scanner } from './scanner.js';
 import { Looks, SIZE } from './look.js';
@@ -136,6 +137,18 @@ function setTile(set) {
 // Fehlende Logos: auf den Set-Code zurueckfallen
 view.addEventListener('error', (e) => { if (e.target.classList?.contains('logo')) e.target.replaceWith(el(`<b>${esc(e.target.alt)}</b>`)); }, true);
 
+// Ab zehn Karten: erinnern, wenn seit zwei Wochen Neues ungesichert ist
+async function remindBackup() {
+  if (store.owned.size < 10) return false;
+  const [saved = 0, later = 0] = await Promise.all([store.getMeta('saved'), store.getMeta('later')]);
+  const fresh = [...store.owned.values()].some((c) => c.at > saved);
+  return fresh && Date.now() - saved > 14 * 864e5 && Date.now() - later > 7 * 864e5;
+}
+async function saveBackup() {
+  await saveFile(new File([await store.backup()], `kartenbuch-${today()}.json`, { type: 'application/json' }), 'Sicherung gespeichert');
+  await store.setMeta('saved', Date.now());
+}
+
 const openSeries = new Set();
 function showBook() {
   const sets = [...catalog.sets.values()];
@@ -146,6 +159,7 @@ function showBook() {
     ? `<a class="readout" href="#/wert"><span>Wert deiner Sammlung</span><strong>${euro(sumOf(mine()))}</strong></a><dl><div><dt>Verschiedene</dt><dd>${num(kinds)}</dd></div><div><dt>Doppelte</dt><dd>${num(copies - kinds)}</dd></div><div><dt>Sets</dt><dd>${num(started.length)}</dd></div></dl>`
     : '<p>Halte eine Karte vor die Kamera. Sie landet im richtigen Set, und du siehst sofort ihren Wert.</p><a class="btn" href="#/scan">Erste Karte scannen</a>')}
     <div class="page">
+      <aside class="remind" hidden><p><b>Sichere deine Sammlung</b>Sie liegt nur auf diesem Handy. Mit einer Sicherung kannst du sie jederzeit wiederherstellen.</p><button type="button" class="btn quiet" id="backup">Jetzt sichern</button><button type="button" class="btn quiet" id="later">Später</button></aside>
       ${started.length ? `<h2>Deine Sets</h2><ul class="sets">${started.map(setTile).join('')}</ul>` : ''}
       <h2>Alle Sets</h2>
       ${catalog.series.map((x) => `<details data-serie="${esc(x.id)}" ${openSeries.has(x.id) ? 'open' : ''}><summary>${esc(x.name)}</summary><ul class="sets"></ul></details>`).join('')}
@@ -157,6 +171,10 @@ function showBook() {
   }
   view.querySelector('.gear').onclick = showSettings;
   refresh = showBook;
+  const note = view.querySelector('.remind');
+  remindBackup().then((on) => { note.hidden = !on; }).catch(console.warn);
+  note.querySelector('#backup').onclick = guard(async () => { await saveBackup(); note.hidden = true; });
+  note.querySelector('#later').onclick = guard(async () => { await store.setMeta('later', Date.now()); note.hidden = true; });
 }
 
 // ---------- Wert ----------
@@ -229,20 +247,24 @@ function showValue() {
 
 // ---------- Listen: Wunschliste und Doppelte ----------
 let listMode = 'wunsch';
+const sparesOf = () => mine().flatMap((card) => Object.entries(store.owned.get(card.id).n).filter(([, n]) => n > 1).map(([v, n]) => ({ card, v: Number(v), n: n - 1, each: prices.of(card, Number(v)) })));
 function showLists() {
   const wishes = [...store.wishes].map((id) => catalog.byId.get(id)).filter(Boolean).sort((a, b) => prices.of(a) - prices.of(b));
-  const doubles = mine().flatMap((card) => {
-    // Eine Karte je Ausfuehrung bleibt im Buch, der Rest ist zum Tauschen frei
-    return Object.entries(store.owned.get(card.id).n).filter(([, n]) => n > 1).map(([v, n]) => ({ card, v: Number(v), n: n - 1, each: prices.of(card, Number(v)) }));
-  }).sort((a, b) => b.n * b.each - a.n * a.each);
+  // Eine Karte je Ausfuehrung bleibt im Buch, der Rest ist zum Tauschen frei
+  const doubles = sparesOf().sort((a, b) => b.n * b.each - a.n * a.each);
   const wish = listMode === 'wunsch';
   const sum = wish ? wishes.reduce((x, c) => x + prices.of(c), 0) : doubles.reduce((x, d) => x + d.n * d.each, 0);
   const any = wish ? wishes.length : doubles.length;
   view.innerHTML = `${dex('Listen', `<div class="readout"><span>${wish ? 'So viel kosten deine Wünsche' : 'So viel sind deine Doppelten wert'}</span><strong>${euro(sum)}</strong></div>`)}
     <div class="filter" role="group" aria-label="Liste wählen"><button type="button" data-mode="wunsch" aria-pressed="${wish}">Wunschliste (${wishes.length})</button><button type="button" data-mode="doppelt" aria-pressed="${!wish}">Doppelte (${doubles.reduce((x, d) => x + d.n, 0)})</button></div>
+    <section class="partner"><h2>Mit Freunden tauschen</h2><p>Schick deinen Tausch-Link. Dein Gegenüber sieht sofort, welche Karten ihr tauschen könnt, ganz ohne Konto.</p><button type="button" class="btn link" ${store.owned.size ? '' : 'disabled'}>Tausch-Link schicken</button></section>
     <div class="page">${any ? '<button type="button" class="btn quiet share">Liste teilen</button><ul class="rows"></ul>' : `<p class="note">${wish ? 'Noch keine Wünsche. Öffne eine Karte, die dir fehlt, und tippe auf „Wünschen“.' : 'Keine Doppelten. Ab der zweiten gleichen Karte steht sie hier zum Tauschen.'}</p>`}</div>`;
   view.querySelector('.gear').onclick = showSettings;
   view.querySelectorAll('[data-mode]').forEach((b) => { b.onclick = () => { listMode = b.dataset.mode; showLists(); }; });
+  view.querySelector('.link').onclick = guard(async () => {
+    const link = `${location.origin}${location.pathname}#/tausch/${await pack(store.owned, store.wishes)}`;
+    await shareText(`Lass uns Pokémon-Karten tauschen! Hier siehst du, was zusammenpasst:\n${link}`, 'Tausch-Link kopiert');
+  });
   refresh = showLists;
   if (!any) return;
   view.querySelector('.rows').append(...(wish
@@ -251,6 +273,74 @@ function showLists() {
   view.querySelector('.share').onclick = guard(() => shareText(wish
     ? `Ich suche:\n${wishes.map((c) => `${c.de}, ${c.set.name} ${label(c)}${prices.of(c) ? ` (ca. ${euro(prices.of(c))})` : ''}`).join('\n')}`
     : `Zum Tauschen:\n${doubles.map((d) => `${d.n}× ${d.card.de}, ${d.card.set.name} ${label(d.card)}, ${VARIANTS[d.v]}${d.each ? ` (ca. ${euro(d.each)})` : ''}`).join('\n')}`, 'Liste kopiert'));
+}
+
+// ---------- Tauschen mit dem Link eines anderen Sammlers ----------
+async function showSwap(data) {
+  const here = location.hash;
+  let you;
+  try { you = await unpack(data, (id) => catalog.byId.has(id)); } catch (e) {
+    view.innerHTML = `${dex('Tauschen', `<p>${esc(e.message)}</p><a class="btn" href="#/listen">Zu den Listen</a>`)}`;
+    view.querySelector('.gear').onclick = showSettings;
+    return;
+  }
+  if (location.hash !== here) return;
+  const key = (x) => `${x.card.id}/${x.v}`;
+  const byWorth = (wishes) => (a, b) => wishes.has(b.card.id) - wishes.has(a.card.id) || b.each - a.each;
+  const get = you.spare.map(({ id, v, n }) => { const card = catalog.byId.get(id); return { card, v, n, each: prices.of(card, v) }; }).filter((x) => !store.owned.has(x.card.id)).sort(byWorth(store.wishes));
+  const give = sparesOf().filter((x) => !you.owned.has(x.card.id)).sort(byWorth(you.wishes));
+  const picked = new Set();
+  const chosen = (l) => l.filter((x) => picked.has(key(x)));
+  const total = (l) => l.reduce((s, x) => s + x.each, 0);
+  const side = (id, title, list, empty) => `<h2>${title} (${list.length})</h2>${list.length ? `<ul class="rows" id="${id}"></ul>` : `<p class="note">${empty}</p>`}`;
+  view.innerHTML = `${dex('Tauschen', `<div class="scale"><div><span>Du gibst</span><strong id="out"></strong></div><div><span>Du bekommst</span><strong id="in"></strong></div></div><p class="verdict" role="status"></p><button type="button" class="btn" id="fair" ${get.length && give.length ? '' : 'hidden'}>Fairen Tausch vorschlagen</button>`)}
+    <div class="page">${side('get', 'Das fehlt dir', get, store.owned.size ? 'Dein Gegenüber hat gerade keine doppelten Karten, die dir fehlen.' : 'Dein Gegenüber hat gerade keine doppelten Karten.')}
+      ${side('give', 'Das fehlt deinem Gegenüber', give, store.owned.size ? 'Du hast gerade keine doppelten Karten, die deinem Gegenüber fehlen.' : 'Scanne zuerst deine eigenen Karten. Öffne danach diesen Link noch einmal, dann siehst du, was du anbieten kannst.')}
+      <div class="actions" id="deal" hidden><button type="button" class="btn quiet" id="send">Vorschlag schicken</button><button type="button" class="btn quiet" id="book">Tausch ist erledigt</button></div></div>`;
+  view.querySelector('.gear').onclick = showSettings;
+  refresh = () => {};
+  const update = () => {
+    const a = total(chosen(give)); const b = total(chosen(get));
+    view.querySelector('#out').textContent = euro(a);
+    view.querySelector('#in').textContent = euro(b);
+    const gap = Math.abs(a - b);
+    view.querySelector('.verdict').textContent = !picked.size ? 'Tippe Karten an oder lass dir einen Tausch vorschlagen.'
+      : gap <= Math.max(50, Math.max(a, b) * 0.1) ? '✓ Fairer Tausch' : a > b ? `Du gibst ${euro(gap)} mehr, als du bekommst.` : `Du bekommst ${euro(gap)} mehr, als du gibst.`;
+    view.querySelector('#deal').hidden = !picked.size;
+    view.querySelectorAll('.rows [aria-pressed]').forEach((x) => x.setAttribute('aria-pressed', picked.has(x.dataset.key)));
+  };
+  const fill = (id, list, wishes) => view.querySelector(id)?.append(...list.map((x) => {
+    const li = rowFor(x.card, { note: `${x.card.set.name}, ${VARIANTS[x.v]}${wishes.has(x.card.id) ? ', auf der Wunschliste' : ''}`, side: price(x.each) });
+    const b = li.firstChild;
+    b.dataset.key = key(x);
+    b.classList.add('select');
+    b.setAttribute('aria-pressed', 'false');
+    b.onclick = () => { if (!picked.delete(key(x))) picked.add(key(x)); update(); };
+    return li;
+  }));
+  fill('#get', get, store.wishes);
+  fill('#give', give, you.wishes);
+  view.querySelector('#fair').onclick = () => {
+    picked.clear();
+    const [a, b] = fair(give, get);
+    for (const x of [...a, ...b]) picked.add(key(x));
+    update();
+    if (!picked.size) toast('Dafür passen die Werte zu schlecht zusammen. Wähle selbst aus.');
+  };
+  const lines = (l) => l.map((x) => `${x.card.de}, ${x.card.set.name} ${label(x.card)}, ${VARIANTS[x.v]}`).join('\n') || 'nichts';
+  view.querySelector('#send').onclick = guard(() => shareText(`Mein Tauschvorschlag:\n\nDu bekommst (${euro(total(chosen(give)))}):\n${lines(chosen(give))}\n\nIch bekomme (${euro(total(chosen(get)))}):\n${lines(chosen(get))}`, 'Vorschlag kopiert'));
+  view.querySelector('#book').onclick = guard(async () => {
+    const out = chosen(give); const back = chosen(get);
+    const run = async (sign) => {
+      for (const x of out) await store.change(x.card.id, x.v, -sign);
+      for (const x of back) await store.change(x.card.id, x.v, sign);
+      await remember();
+    };
+    await run(1);
+    location.hash = '#/listen';
+    toast(`Tausch eingetragen: ${out.length} abgegeben, ${back.length} bekommen`, 'Rückgängig', guard(async () => { await run(-1); toast('Tausch zurückgenommen'); refresh(); }));
+  });
+  update();
 }
 
 // ---------- Set als Ordnerseiten ----------
@@ -301,9 +391,10 @@ function showSet(id) {
     if (!keep) openPage.delete(id);
     const have = ownedIn(set);
     const missing = set.cards.length - have;
+    const main = set.cards.filter((c) => /^\d+$/.test(c.num) && Number(c.num) <= set.total);
     view.innerHTML = `
       <header class="bar"><a class="back" href="#/buch" aria-label="Zurück zum Buch"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 5-7 7 7 7"/></svg></a>
-        <div><h1>${esc(set.name)} ${setCode(set)}</h1><p>${have} von ${set.cards.length} Karten${set.date ? `, erschienen ${set.date.slice(0, 4)}` : ''}</p></div>${logoOf(set)}</header>
+        <div><h1>${esc(set.name)} ${setCode(set)}</h1><p>${have} von ${set.cards.length} Karten${main.length && main.length < set.cards.length ? `, ${main.filter((c) => store.owned.has(c.id)).length} von ${main.length} ohne Geheimkarten` : ''}${set.date ? `, erschienen ${set.date.slice(0, 4)}` : ''}</p></div>${logoOf(set)}</header>
       <dl class="stats"><div><dt>Deine Karten</dt><dd>${euro(sumOf(set.cards))}</dd></div><div><dt>Fehlende kosten</dt><dd>${euro(set.cards.reduce((x, c) => x + (store.owned.has(c.id) ? 0 : prices.of(c)), 0))}</dd></div></dl>
       <progress class="wide" max="${set.cards.length}" value="${have}" aria-label="Fortschritt"></progress>
       <div class="filter" role="group" aria-label="Karten filtern">
@@ -408,6 +499,19 @@ function showSearch() {
 function openSheet() { if (!sheet.open) sheet.showModal(); sheet.scrollTop = 0; }
 sheet.addEventListener('click', (e) => { if (e.target === sheet && !sheet.classList.contains('scanned')) sheet.close(); });
 
+// Zuerst die Ausfuehrungen mit eigenem Marktpreis, die gibt es sicher
+const bestVariants = (card) => variantsOf(card).sort((a, b) => prices.exact(card, b) - prices.exact(card, a));
+function variantPick(options, chosen) {
+  const pick = el('<fieldset class="pick"><legend>Welche Ausführung?</legend></fieldset>');
+  options.forEach((v) => pick.append(el(`<label><input type="radio" name="variant" value="${v}" ${v === chosen ? 'checked' : ''}><span>${VARIANTS[v]}</span></label>`)));
+  return pick;
+}
+function printTile(c, on) {
+  const b = el(`<button type="button" class="print" aria-pressed="${on}"><span><b>${esc(c.set.name)}</b>${setCode(c.set)} ${esc(label(c))}<strong>${price(prices.of(c))}</strong></span></button>`);
+  b.append(cardImage(c));
+  return b;
+}
+
 // scan: { photo } wenn die Karte gerade gescannt wurde
 function showCard(card, scan) {
   const info = [RARITY[card.rarity] ?? card.rarity, card.en !== card.de ? `englisch ${card.en}` : '', card.like?.length ? `Motiv aus ${catalog.cards[card.like[0]].set.name}` : ''].filter(Boolean).join(', ');
@@ -418,8 +522,7 @@ function showCard(card, scan) {
     <a class="price" href="${prices.link(card)}" target="_blank" rel="noopener"><span>Marktwert</span><strong></strong><small>Bei Cardmarket suchen</small></a>
     <div class="variants"></div><div class="actions"></div>`;
   sheet.querySelector('.card-top').append(holo(cardImage(card, true), card));
-  // Zuerst die Ausfuehrungen mit eigenem Marktpreis, die gibt es sicher
-  const options = variantsOf(card).sort((a, b) => prices.exact(card, b) - prices.exact(card, a));
+  const options = bestVariants(card);
   let shownVariant;
   const top = sheet.querySelector('.card-top');
   const showPrice = (v) => {
@@ -448,12 +551,9 @@ function showCard(card, scan) {
   if (scan) {
     const n = store.count(card.id);
     box.append(el(`<p class="${n ? 'dupe' : 'new'}">${n ? `Hast du schon ${n}×` : 'Fehlt dir noch'}</p>`));
-    {
-      const pick = el('<fieldset class="pick"><legend>Welche Ausführung?</legend></fieldset>');
-      options.forEach((v, i) => pick.append(el(`<label><input type="radio" name="variant" value="${v}" ${i ? '' : 'checked'}><span>${VARIANTS[v]}</span></label>`)));
-      pick.onchange = (e) => showPrice(Number(e.target.value));
-      box.append(pick);
-    }
+    const pick = variantPick(options, options[0]);
+    pick.onchange = (e) => showPrice(Number(e.target.value));
+    box.append(pick);
     const add = el('<button type="button" class="btn">Ins Buch legen</button>');
     add.onclick = guard(async () => {
       add.disabled = true;
@@ -472,8 +572,7 @@ function showCard(card, scan) {
       const choose = el(`<section class="sets-pick"><h3>Aus welchem Set?</h3><p>Kürzel und Nummer stehen unten auf der Karte.</p><div class="strip" role="group" aria-label="Set wählen"></div></section>`);
       const strip = choose.lastChild;
       strip.append(...scan.prints.map((c) => {
-        const b = el(`<button type="button" class="print" aria-pressed="${c === card}"><span><b>${esc(c.set.name)}</b>${setCode(c.set)} ${esc(label(c))}<strong>${price(prices.of(c))}</strong></span></button>`);
-        b.append(cardImage(c));
+        const b = printTile(c, c === card);
         b.onclick = () => {
           if (c === card) return;
           const at = [strip.scrollLeft, sheet.scrollTop];
@@ -545,15 +644,51 @@ function showScan() {
   view.innerHTML = `<div class="camera"><video playsinline muted></video>
     <div class="aim"><div class="frame"><i></i><span class="hint-name">Name</span><span class="hint-num">Nummer</span></div></div>
     <button type="button" class="torch" hidden aria-pressed="false">Licht</button>
-    <div class="scan-panel"><p class="status" role="status">Kamera startet …</p><div class="guesses"></div></div></div>`;
+    <div class="scan-panel"><p class="status" role="status">Kamera startet …</p><div class="guesses"></div>
+      <button type="button" class="btn shoot" hidden>Seite aufnehmen</button>
+      <div class="switch" role="group" aria-label="Was scannst du?"><button type="button" data-kind="karte">Einzelne Karte</button><button type="button" data-kind="seite">Ganze Seite (9 Karten)</button></div></div></div>`;
   refresh = () => {};
   const status = view.querySelector('.status');
   const guesses = view.querySelector('.guesses');
   const say = (t) => { if (status.textContent !== t) status.textContent = t; };
   let shown = '';
+  const frame = view.querySelector('.frame');
+  const shoot = view.querySelector('.shoot');
+  let page = setting('seite');
+  const mode = (on) => {
+    page = on;
+    setting('seite', on);
+    frame.classList.toggle('sheet9', on);
+    shoot.hidden = !on;
+    guesses.replaceChildren();
+    shown = '';
+    view.querySelectorAll('[data-kind]').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.kind === 'seite') === on)));
+    view.querySelector('.camera').classList.toggle('reading', false);
+    if (on) { mine.paused = true; say('Lege die Ordnerseite so hin, dass jede Karte in ihrem Feld liegt.'); } else mine.next({ waitForChange: false });
+  };
+  view.querySelectorAll('[data-kind]').forEach((b) => { b.onclick = () => { if (!shoot.disabled) mode(b.dataset.kind === 'seite'); }; });
+  frame.append(...Array.from({ length: 9 }, () => el('<u></u>')));
+  shoot.onclick = guard(async () => {
+    shoot.disabled = true;
+    try {
+      say('Karte 1 von 9 …');
+      const cells = await mine.readPage((done) => {
+        if (scanner !== mine) return;
+        frame.querySelectorAll('u')[done.length - 1].className = done.at(-1).card ? 'ok' : 'none';
+        say(done.length < 9 ? `Karte ${done.length + 1} von 9 …` : 'Fertig');
+      });
+      if (!cells || scanner !== mine) return;
+      navigator.vibrate?.(20);
+      showPage(cells, () => { mine.video.play().catch(() => {}); mode(true); });
+    } catch (e) { mine.video.play().catch(() => {}); mode(true); throw e; } finally {
+      shoot.disabled = false;
+      frame.querySelectorAll('u').forEach((u) => { u.className = ''; });
+    }
+  });
   const mine = scanner = new Scanner({
     video: view.querySelector('video'), frame: view.querySelector('.frame'), catalog, looks,
     onProgress({ state, ranked = [], frames = 0 }) {
+      if (page && state !== 'broken') return;
       view.querySelector('.camera')?.classList.toggle('reading', state === 'reading');
       if (state === 'loading') say('Texterkennung wird geladen …');
       if (state === 'broken') say('Die Texterkennung konnte nicht geladen werden. Prüfe die Verbindung und öffne die App neu.');
@@ -582,6 +717,7 @@ function showScan() {
     navigator.vibrate?.(20);
     showCard(card, { photo, ranked });
   });
+  mode(Boolean(page));
   mine.start().then(() => {
     const torch = view.querySelector('.torch');
     if (scanner !== mine || !mine.hasTorch) return;
@@ -599,6 +735,78 @@ function showScan() {
     say(why);
   });
 }
+// Ergebnis einer Ordnerseite: neun Felder pruefen, dann alle zusammen ablegen
+function showPage(cells, done) {
+  for (const c of cells) if (c.card) c.v = bestVariants(c.card)[0];
+  const overview = () => {
+    const found = cells.filter((c) => c.card);
+    const sum = found.reduce((x, c) => x + prices.of(c.card, c.v), 0);
+    const open = found.filter((c) => !c.sure).length;
+    sheet.onclose = done;
+    sheet.classList.add('scanned');
+    sheet.innerHTML = `<h2 tabindex="-1" autofocus>${found.length ? `${found.length} ${found.length === 1 ? 'Karte' : 'Karten'} erkannt` : 'Keine Karte erkannt'}</h2>
+      <p class="meta">${found.length ? `Zusammen ${euro(sum)}. ${open ? `Bitte prüfe ${open === 1 ? 'das gelbe Feld' : `die ${open} gelben Felder`}.` : 'Tippe auf ein Feld, um es zu ändern.'}` : 'Halte das Handy gerade über die Seite und vermeide Spiegelungen.'}</p>
+      <div class="nine"></div><div class="actions">${found.length ? `<button type="button" class="btn" id="all">${found.length === 1 ? 'Karte' : `${found.length} Karten`} ins Buch legen</button>` : ''}<button type="button" class="btn quiet" id="again">${found.length ? 'Verwerfen' : 'Nochmal versuchen'}</button></div>`;
+    sheet.querySelector('.nine').append(...cells.map((c, i) => {
+      const n = c.card ? store.count(c.card.id) : 0;
+      const b = el(`<button type="button" class="${c.card ? (c.sure ? 'sure' : 'ask') : 'none'}" aria-label="Feld ${i + 1}: ${c.card ? `${esc(c.card.de)}${c.sure ? '' : ', bitte prüfen'}` : 'leer'}"></button>`);
+      if (c.card) b.append(cardImage(c.card), el(`<span class="tag"><b>${c.sure ? (n ? `${n}× da` : 'Neu') : 'Prüfen'}</b>${prices.of(c.card, c.v) ? euro(prices.of(c.card, c.v)) : ''}</span>`));
+      else b.append(el('<span class="blank">Leer</span>'));
+      b.onclick = () => pickCell(c);
+      return b;
+    }));
+    sheet.querySelector('#again').onclick = () => sheet.close();
+    const all = sheet.querySelector('#all');
+    if (all) all.onclick = guard(async () => {
+      all.disabled = true;
+      const filed = [];
+      try {
+        for (const c of found) {
+          await store.change(c.card.id, c.v, 1);
+          filed.push(c);
+          if (store.wishes.has(c.card.id)) await store.wish(c.card.id, false);
+          await store.setPhoto(c.card.id, c.photo).catch(console.warn);
+        }
+      } finally {
+        if (filed.length) {
+          remember().catch(console.warn);
+          toast(`${filed.length} ${filed.length === 1 ? 'Karte liegt' : 'Karten liegen'} im Buch, ${euro(sum)}`, 'Rückgängig', guard(async () => {
+            for (const c of filed) { await store.change(c.card.id, c.v, -1); if (!store.owned.has(c.card.id)) await store.setPhoto(c.card.id, null); }
+            toast('Seite wieder entfernt');
+          }));
+          sheet.close();
+        }
+      }
+    });
+    openSheet();
+  };
+  const pickCell = (cell) => {
+    const u = URL.createObjectURL(cell.photo);
+    const options = [...new Set([cell.card, ...cell.ranked.map((x) => x.card), ...(cell.card ? printsOf(cell.card) : [])].filter(Boolean))].slice(0, 60);
+    sheet.innerHTML = `<div class="card-top"><figure><img src="${u}" alt="Dein Scan"><figcaption>Dein Scan</figcaption></figure></div>
+      <h2 tabindex="-1" autofocus>${cell.card ? esc(cell.card.de) : 'Welche Karte ist das?'}</h2>${cell.card ? `<p class="meta">${esc(cell.card.set.name)} ${setCode(cell.card.set)} ${esc(label(cell.card))}</p>` : ''}
+      <section class="sets-pick"><h3>Passende Karten</h3><div class="strip" role="group" aria-label="Karte wählen"></div></section>
+      <div class="variants"></div><div class="actions"><button type="button" class="btn" id="ok">Übernehmen</button><button type="button" class="btn quiet" id="skip">Feld leer lassen</button></div>`;
+    sheet.querySelector('img').onload = () => URL.revokeObjectURL(u);
+    if (cell.card) sheet.querySelector('.card-top').prepend(cardImage(cell.card, true));
+    const strip = sheet.querySelector('.strip');
+    strip.append(...options.map((c) => {
+      const b = printTile(c, c === cell.card);
+      b.onclick = () => { const x = strip.scrollLeft; cell.card = c; cell.v = bestVariants(c)[0]; pickCell(cell); sheet.querySelector('.strip').scrollLeft = x; };
+      return b;
+    }));
+    if (cell.card) {
+      const pick = variantPick(bestVariants(cell.card), cell.v);
+      pick.onchange = (e) => { cell.v = Number(e.target.value); };
+      sheet.querySelector('.variants').append(pick);
+    }
+    sheet.querySelector('#ok').onclick = () => { cell.sure = Boolean(cell.card); overview(); };
+    sheet.querySelector('#skip').onclick = () => { cell.card = null; cell.sure = false; overview(); };
+    sheet.scrollTop = 0;
+  };
+  overview();
+}
+
 const stopScan = () => { scanner?.stop(); scanner = null; };
 document.addEventListener('visibilitychange', () => {
   if (!location.hash.startsWith('#/scan') || sheet.open) return;
@@ -634,10 +842,7 @@ function showSettings() {
   own.checked = setting('eigeneFotos');
   own.onchange = () => setting('eigeneFotos', own.checked);
   sheet.querySelector('#close').onclick = () => sheet.close();
-  sheet.querySelector('#save').onclick = guard(async () => {
-    const name = `kartenbuch-${new Date().toISOString().slice(0, 10)}.json`;
-    await saveFile(new File([await store.backup()], name, { type: 'application/json' }), 'Sicherung gespeichert');
-  });
+  sheet.querySelector('#save').onclick = guard(saveBackup);
   sheet.querySelector('#load').onchange = guard(async (e) => {
     const file = e.target.files[0];
     e.target.value = '';
@@ -662,11 +867,11 @@ function route() {
   const [, name = 'buch', arg] = location.hash.split('/');
   document.body.classList.toggle('scanning', name === 'scan');
   document.querySelectorAll('.tabs a').forEach((a) => {
-    const on = a.hash === `#/${name === 'set' ? 'buch' : name}`;
+    const on = a.hash === `#/${{ set: 'buch', tausch: 'listen' }[name] || name}`;
     if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
   window.scrollTo(0, 0);
-  if (name === 'set') { setMode = 'alle'; showSet(decodeURIComponent(arg || '')); } else if (name === 'scan') showScan(); else if (name === 'suche') showSearch(); else if (name === 'wert') showValue(); else if (name === 'listen') showLists(); else showBook();
+  if (name === 'set') { setMode = 'alle'; showSet(decodeURIComponent(arg || '')); } else if (name === 'scan') showScan(); else if (name === 'suche') showSearch(); else if (name === 'wert') showValue(); else if (name === 'listen') showLists(); else if (name === 'tausch') showSwap(arg || ''); else showBook();
 }
 
 try {

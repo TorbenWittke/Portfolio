@@ -254,6 +254,41 @@ dialog h2 + p { margin-top: 5px; }
 .guesses b { display: block; font-size: 17px; }
 .guesses strong { display: block; font: 700 15px/1.3 var(--technik); color: var(--energie); }
 
+/* Ganze Ordnerseite */
+.frame u { display: none; }
+.sheet9 { aspect-ratio: 197 / 272; width: min(100cqw, 100cqh * 197 / 272); display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); gap: 1.47cqw 2.03cqw; }
+.sheet9 u { display: block; border-radius: 6px; border: 2px dashed #5fe3ffaa; }
+.sheet9 u.ok { border: 3px solid var(--holo); background: #5fe3ff33; }
+.sheet9 u.none { border-color: var(--leise); background: #03090f88; }
+.sheet9 span { display: none; }
+.shoot { width: 100%; margin-top: 8px; }
+.shoot:disabled { opacity: .5; }
+.switch { display: grid; grid-template-columns: 1fr 1.35fr; gap: 6px; margin: 6px 0 14px; }
+.switch button { min-height: 44px; font: 600 15px/1.2 var(--technik); color: var(--leise); border-radius: 3px 10px 3px 10px; box-shadow: inset 0 0 0 1px var(--linie); }
+.switch [aria-pressed=true] { color: var(--holo); box-shadow: inset 0 0 0 2px var(--holo); }
+.nine { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
+.nine button { position: relative; aspect-ratio: 63 / 88; border-radius: 6px; overflow: hidden; }
+.nine .sure { box-shadow: 0 0 0 2px var(--holo); }
+.nine .ask { box-shadow: 0 0 0 4px var(--energie); }
+.nine .ask .tag { background: var(--energie); color: var(--nacht); padding-top: 5px; }
+.nine .ask .tag b { color: inherit; }
+.nine .none { border: 2px dashed var(--linie); color: var(--leise); }
+
+/* Tauschen und Sicherung */
+.partner, .remind { margin: 16px 16px 0; padding: 16px; background: linear-gradient(160deg, var(--glas-hell), var(--glas) 70%); border: 1px solid var(--linie); border-radius: 4px 18px 4px 18px; }
+.partner h2 { font-size: 19px; }
+.partner p { color: var(--leise); margin: 4px 0 12px; }
+.remind { margin: 16px 0 0; border-left: 4px solid var(--energie); }
+.remind p { margin-bottom: 12px; color: var(--leise); }
+.remind b { display: block; color: var(--text); font: 700 18px/1.3 var(--technik); }
+.remind .btn + .btn { margin-left: 8px; }
+.scale { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.scale span { color: var(--leise); }
+.scale strong { display: block; font: 700 28px/1.2 var(--technik); color: var(--energie); font-variant-numeric: tabular-nums; }
+.verdict { margin-top: 8px; font-weight: 600; min-height: 1.45em; }
+.select { padding-left: 8px; padding-right: 8px; }
+.select[aria-pressed=true] { background: #5fe3ff1f; box-shadow: inset 4px 0 0 var(--holo); }
+
 /* Leiste mit Ball */
 .tabs { position: fixed; inset: auto 0 0; z-index: 2; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); background: #0a1f31; border-top: 1px solid var(--linie); padding: 6px max(4px, 50% - 280px) calc(6px + env(safe-area-inset-bottom)); }
 .tabs a { position: relative; height: 57px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 3px; padding-bottom: 5px; font: 600 14px/1.1 var(--technik); text-decoration: none; color: var(--leise); }
