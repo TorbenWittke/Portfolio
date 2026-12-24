@@ -310,3 +310,31 @@ dialog h2 + p { margin-top: 5px; }
 
 @media (min-width: 720px) { .book { width: calc(80dvh * .62); margin: 0 auto; } }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } .tilt { transform: none; } }
+
+/* Freunde */
+.friends-link { display: flex; align-items: center; gap: 12px; margin: 16px 16px 0; padding: 14px 16px; min-height: 64px; text-decoration: none; background: #5fe3ff14; border: 1.5px solid #5fe3ff66; border-radius: 4px 18px 4px 18px; }
+.friends-link span, .pals span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.friends-link b, .pals b { display: block; font: 700 18px/1.3 var(--technik); }
+.friends-link small, .pals small { display: block; font-size: 15px; color: var(--leise); }
+.friends-link svg, .pals svg { width: 24px; height: 24px; flex: none; fill: none; stroke: var(--holo); stroke-width: 2; }
+.friends-link i, .tabs a i { display: grid; place-items: center; min-width: 26px; height: 26px; padding: 0 6px; border-radius: 13px; background: var(--rot); color: #fff; font: 700 15px/1 var(--technik); }
+.tabs a { position: relative; }
+.tabs a i { position: absolute; top: 4px; left: calc(50% + 6px); min-width: 20px; height: 20px; font-size: 12px; }
+.pals { list-style: none; padding: 0; }
+.pals li, .pals a { display: flex; align-items: center; gap: 8px; }
+.pals li { min-height: 64px; padding: 8px 0; border-bottom: 1px solid var(--linie); }
+.pals a { flex: 1; min-height: 48px; text-decoration: none; }
+.pals .btn { flex: none; }
+.pals .btn:not(:last-child) { margin-right: 0; }
+.field { display: grid; gap: 8px; margin-top: 20px; }
+.field label { font-weight: 600; }
+input[type=text] { width: 100%; min-height: 52px; padding: 10px 14px; border: 1.5px solid #5fe3ff66; border-radius: 3px 14px 3px 14px; background: var(--glas); font-size: 18px; appearance: none; }
+#code { font: 700 20px/1.2 var(--technik); letter-spacing: .08em; text-transform: uppercase; }
+.mycode { display: block; margin: 2px 0 12px; font: 700 34px/1.15 var(--technik); letter-spacing: .06em; color: var(--energie); user-select: all; -webkit-user-select: all; }
+.row-side.state-offen.theirs { color: var(--energie); }
+.row-side.state-ja { color: var(--holo); }
+.row-side.state-nein, .row-side.state-zurueck, .row-side.state-offen { color: var(--leise); }
+a.row { text-decoration: none; color: inherit; }
+.page.tight { padding-top: 0; padding-bottom: 0; }
+.danger { color: #ff9aa8; }
+.page > .danger, .wide-btn { width: 100%; margin-top: 20px; }

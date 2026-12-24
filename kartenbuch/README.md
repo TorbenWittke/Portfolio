@@ -66,6 +66,16 @@ Nach jedem `build-data.mjs` muss auch `build-prices.mjs` laufen, danach in `sw.j
 - Enthalten sind internationale Karten (deutsch und englisch), keine japanischen Sets und nicht Pokémon TCG Pocket.
 - Ob eine Karte Normal, Reverse Holo oder 1. Edition ist, erkennt die Kamera nicht. Das wählst du beim Ablegen.
 
+## Freunde und Tauschanfragen
+
+Freiwillig. Wer die Funktion einschaltet, bekommt einen Freundescode. Bestätigte Freunde sehen gegenseitig Kartenliste und Wunschliste und können Tausche anfragen. Nimmt der Empfänger an, tragen beide Handys den Tausch genau einmal ein.
+
+- Server: Supabase-Projekt „Kartenbuch“ in Frankfurt, Aufbau in `server/freunde.sql`. Die Tabellen sind von außen nicht erreichbar, die App ruft nur die `kb_`-Funktionen auf (`js/freunde.js`).
+- Anmeldung: ein zufälliges Geheimnis je Handy, der Server kennt nur dessen Prüfwert. Es steckt auch in der Sicherungsdatei, damit das Konto auf ein neues Handy umziehen kann.
+- Gespeichert werden Spitzname, Karten- und Wunschliste, Freunde und Anfragen. Fotos bleiben auf dem Handy. „Freunde-Konto löschen“ in den Einstellungen entfernt alles wieder.
+- Datenbank prüfen: `psql -f server/test.sql` endet absichtlich mit der Meldung „ALLES OK“ und hinterlässt nichts.
+- Der Sicherheitscheck von Supabase meldet die `kb_`-Funktionen als öffentlich aufrufbar. Das ist Absicht, jede prüft zuerst das Geheimnis.
+
 ## Quellen
 
 Kartendaten: [TCGdex](https://github.com/tcgdex/cards-database) (MIT) und [pokemon-tcg-data](https://github.com/PokemonTCG/pokemon-tcg-data). Kartenbilder: tcgdex.net und pokemontcg.io. Texterkennung: [Tesseract.js](https://github.com/naptha/tesseract.js) (Apache 2.0). Schriften: Chakra Petch und Barlow (OFL). Preise: [Cardmarket](https://www.cardmarket.com), teils über TCGdex.

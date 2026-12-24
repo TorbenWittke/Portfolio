@@ -1,5 +1,7 @@
-// Sammlung auf dem Geraet (IndexedDB). Es wird nichts hochgeladen.
+// Sammlung auf dem Geraet (IndexedDB). Hochgeladen wird hier nichts, das macht nur freunde.js nach der Anmeldung.
 let db;
+let changes = 0;
+export const rev = () => changes; // steigt mit jeder Aenderung an Karten oder Wuenschen
 export const owned = new Map(); // Karten-ID -> { id, n: { Variante: Anzahl }, at }
 
 const done = (req) => new Promise((ok, no) => { req.onsuccess = () => ok(req.result); req.onerror = () => no(req.error); });
@@ -21,7 +23,7 @@ export async function open() {
   navigator.storage?.persist?.().catch(() => {});
 }
 
-// Einzelwerte: wishes, history, live (nachgeladene Preise)
+// Einzelwerte: wishes, history, live (nachgeladene Preise), konto, freunde und gebucht (siehe freunde.js)
 export const getMeta = (key) => done(db.transaction('meta').objectStore('meta').get(key));
 export async function setMeta(key, value) {
   const tx = db.transaction('meta', 'readwrite');
@@ -34,6 +36,7 @@ export async function wish(id, on) {
   if (on) next.add(id); else next.delete(id);
   await setMeta('wishes', [...next]);
   if (on) wishes.add(id); else wishes.delete(id);
+  changes++;
 }
 
 export const count = (id) => Object.values(owned.get(id)?.n || {}).reduce((a, b) => a + b, 0);
@@ -50,6 +53,33 @@ export async function change(id, variant, by) {
   if (empty) tx.objectStore('cards').delete(id); else tx.objectStore('cards').put(entry);
   await finished(tx);
   if (empty) owned.delete(id); else owned.set(id, entry);
+  changes++;
+}
+
+// Traegt einen angenommenen Tausch ein: alles zusammen oder gar nicht, und jeden nur einmal
+export async function book(trade, give, get) {
+  const tx = db.transaction(['cards', 'meta'], 'readwrite');
+  const end = finished(tx);
+  const booked = (await done(tx.objectStore('meta').get('gebucht'))) || [];
+  if (booked.includes(trade)) { await end; return false; }
+  const next = new Map();
+  for (const [items, sign] of [[give, -1], [get, 1]]) {
+    for (const [id, v, k] of items) {
+      const old = next.get(id) || owned.get(id);
+      const n = { ...old?.n, [v]: Math.max(0, (old?.n[v] || 0) + sign * k) };
+      if (!n[v]) delete n[v];
+      next.set(id, { id, n, at: old?.at || Date.now() });
+    }
+  }
+  const left = [...wishes].filter((id) => !get.some(([x]) => x === id));
+  for (const [id, c] of next) if (Object.keys(c.n).length) tx.objectStore('cards').put(c); else tx.objectStore('cards').delete(id);
+  tx.objectStore('meta').put([...booked, trade].slice(-500), 'gebucht');
+  tx.objectStore('meta').put(left, 'wishes');
+  await end;
+  for (const [id, c] of next) if (Object.keys(c.n).length) owned.set(id, c); else owned.delete(id);
+  for (const [id] of get) wishes.delete(id);
+  changes++;
+  return true;
 }
 
 export const getPhoto = (id) => done(db.transaction('photos').objectStore('photos').get(id));
@@ -66,7 +96,7 @@ export async function backup() {
   const [keys, blobs] = await Promise.all([done(store.getAllKeys()), done(store.getAll())]);
   const photos = {};
   for (let i = 0; i < keys.length; i++) photos[keys[i]] = await toDataURL(blobs[i]);
-  return new Blob([JSON.stringify({ app: 'kartenbuch', version: 2, cards: [...owned.values()], wishes: [...wishes], history: (await getMeta('history')) || [], photos })], { type: 'application/json' });
+  return new Blob([JSON.stringify({ app: 'kartenbuch', version: 2, cards: [...owned.values()], wishes: [...wishes], history: (await getMeta('history')) || [], konto: (await getMeta('konto')) || undefined, photos })], { type: 'application/json' });
 }
 
 // Ersetzt die Sammlung. Prueft erst alles, bevor etwas geschrieben wird.
@@ -95,6 +125,7 @@ export async function restore(text, knownId) {
   cs.clear(); ps.clear();
   tx.objectStore('meta').put(wanted, 'wishes');
   tx.objectStore('meta').put(history, 'history');
+  if (/^[\w-]{43}$/.test(data.konto)) tx.objectStore('meta').put(data.konto, 'konto');
   cards.forEach((c) => cs.put(c));
   photos.forEach(([id, b]) => ps.put(b, id));
   await finished(tx);
@@ -102,5 +133,6 @@ export async function restore(text, knownId) {
   wanted.forEach((id) => wishes.add(id));
   owned.clear();
   cards.forEach((c) => owned.set(c.id, c));
+  changes++;
   return { cards: cards.length, skipped: data.cards.length - cards.length };
 }

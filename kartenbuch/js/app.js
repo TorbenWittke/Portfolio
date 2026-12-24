@@ -3,6 +3,7 @@ import * as store from './store.js';
 import { Prices, daily, fits } from './prices.js';
 import { flipBook } from './flip.js';
 import { fair, pack, unpack } from './swap.js';
+import * as pals from './freunde.js';
 import { valueChart } from './chart.js';
 import { Scanner } from './scanner.js';
 import { Looks, SIZE } from './look.js';
@@ -247,7 +248,7 @@ function showValue() {
 
 // ---------- Listen: Wunschliste und Doppelte ----------
 let listMode = 'wunsch';
-const sparesOf = () => mine().flatMap((card) => Object.entries(store.owned.get(card.id).n).filter(([, n]) => n > 1).map(([v, n]) => ({ card, v: Number(v), n: n - 1, each: prices.of(card, Number(v)) })));
+const sparesOf = (all) => mine().flatMap((card) => Object.entries(store.owned.get(card.id).n).filter(([, n]) => all || n > 1).map(([v, n]) => ({ card, v: Number(v), n: n - 1, each: prices.of(card, Number(v)) })));
 function showLists() {
   const wishes = [...store.wishes].map((id) => catalog.byId.get(id)).filter(Boolean).sort((a, b) => prices.of(a) - prices.of(b));
   // Eine Karte je Ausfuehrung bleibt im Buch, der Rest ist zum Tauschen frei
@@ -256,8 +257,9 @@ function showLists() {
   const sum = wish ? wishes.reduce((x, c) => x + prices.of(c), 0) : doubles.reduce((x, d) => x + d.n * d.each, 0);
   const any = wish ? wishes.length : doubles.length;
   view.innerHTML = `${dex('Listen', `<div class="readout"><span>${wish ? 'So viel kosten deine Wünsche' : 'So viel sind deine Doppelten wert'}</span><strong>${euro(sum)}</strong></div>`)}
+    <a class="friends-link" href="#/freunde"><span><b>Freunde</b><small>${pals.active() ? (pals.waiting() ? `${pals.waiting()} neue ${pals.waiting() === 1 ? 'Anfrage' : 'Anfragen'}` : 'Karten ansehen und Tausch anfragen') : 'Freunde hinzufügen und direkt in der App tauschen'}</small></span>${pals.waiting() ? `<i>${pals.waiting()}</i>` : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 5 7 7-7 7"/></svg>'}</a>
     <div class="filter" role="group" aria-label="Liste wählen"><button type="button" data-mode="wunsch" aria-pressed="${wish}">Wunschliste (${wishes.length})</button><button type="button" data-mode="doppelt" aria-pressed="${!wish}">Doppelte (${doubles.reduce((x, d) => x + d.n, 0)})</button></div>
-    <section class="partner"><h2>Mit Freunden tauschen</h2><p>Schick deinen Tausch-Link. Dein Gegenüber sieht sofort, welche Karten ihr tauschen könnt, ganz ohne Konto.</p><button type="button" class="btn link" ${store.owned.size ? '' : 'disabled'}>Tausch-Link schicken</button></section>
+    <section class="partner"><h2>Tauschen ohne Freunde-Konto</h2><p>Schick einfach einen Tausch-Link. Dein Gegenüber sieht sofort, welche Karten ihr tauschen könnt.</p><button type="button" class="btn link" ${store.owned.size ? '' : 'disabled'}>Tausch-Link schicken</button></section>
     <div class="page">${any ? '<button type="button" class="btn quiet share">Liste teilen</button><ul class="rows"></ul>' : `<p class="note">${wish ? 'Noch keine Wünsche. Öffne eine Karte, die dir fehlt, und tippe auf „Wünschen“.' : 'Keine Doppelten. Ab der zweiten gleichen Karte steht sie hier zum Tauschen.'}</p>`}</div>`;
   view.querySelector('.gear').onclick = showSettings;
   view.querySelectorAll('[data-mode]').forEach((b) => { b.onclick = () => { listMode = b.dataset.mode; showLists(); }; });
@@ -284,27 +286,34 @@ async function showSwap(data) {
     view.querySelector('.gear').onclick = showSettings;
     return;
   }
-  if (location.hash !== here) return;
-  const key = (x) => `${x.card.id}/${x.v}`;
+  if (location.hash === here) swapView(you);
+}
+
+// Beide Sammlungen nebeneinander. friend: { id, name, want } schickt die Anfrage in der App, sonst als Text.
+function swapView(you, friend) {
+  const singles = Boolean(friend?.singles);
+  const who = friend ? esc(friend.name) : 'dein Gegenüber';
+  const key = (x) => `${x.theirs ? 'get' : 'give'}/${x.card.id}/${x.v}`; // dieselbe Karte kann auf beiden Seiten liegen
   const byWorth = (wishes) => (a, b) => wishes.has(b.card.id) - wishes.has(a.card.id) || b.each - a.each;
   // Alle Doppelten zeigen: zuerst, was der anderen Seite fehlt, danach, was sie schon hat
   const youHave = ({ card, v }) => you.owned.has(card.id) && (!you.owned.get(card.id) || Boolean(you.owned.get(card.id) & v));
   const split = (list, has, wishes) => { list.sort(byWorth(wishes)); return [list.filter((x) => !has(x)), list.filter(has)]; };
-  const offered = you.spare.map(({ id, v, n }) => { const card = catalog.byId.get(id); return { card, v, n, each: prices.of(card, v) }; });
+  const offered = you.spare.filter((x) => singles || x.n).map(({ id, v, n }) => { const card = catalog.byId.get(id); return { card, v, n, each: prices.of(card, v), theirs: true }; });
   const [getNew, getMore] = split(offered, (x) => store.countOf(x.card.id, x.v) > 0, store.wishes);
-  const [giveNew, giveMore] = split(sparesOf(), youHave, you.wishes);
+  const [giveNew, giveMore] = split(sparesOf(singles), youHave, you.wishes);
   const get = [...getNew, ...getMore]; const give = [...giveNew, ...giveMore];
-  const picked = new Set();
+  const picked = new Set(friend?.picked);
   const chosen = (l) => l.filter((x) => picked.has(key(x)));
   const total = (l) => l.reduce((s, x) => s + x.each, 0);
   const part = (id, title, list) => (list.length ? `<h3>${title} (${list.length})</h3><ul class="rows" id="${id}"></ul>` : '');
   const side = (id, title, fresh, more, had, empty) => `<h2>${title}</h2>${part(id, had[0], fresh)}${part(`${id}-more`, had[1], more)}${fresh.length || more.length ? '' : `<p class="note">${empty}</p>`}`;
   const both = get.length && give.length;
-  view.innerHTML = `${dex('Tauschen', `<div class="scale"><div><span>Du gibst</span><strong id="out"></strong></div><div><span>Du bekommst</span><strong id="in"></strong></div></div><p class="verdict" role="status"></p><button type="button" class="btn" id="fair" ${both ? '' : 'hidden'}>Fairen Tausch vorschlagen</button>`)}
-    <div class="page">${side('get', 'Doppelte von deinem Gegenüber', getNew, getMore, ['Fehlt dir noch', 'Hast du schon'], 'In diesem Link stehen keine doppelten Karten.')}
-      ${side('give', 'Deine Doppelten', giveNew, giveMore, ['Fehlt deinem Gegenüber', 'Hat dein Gegenüber schon'], store.owned.size ? 'Du hast gerade keine Karte doppelt. Ab der zweiten gleichen Karte kannst du sie hier anbieten.' : 'Scanne zuerst deine eigenen Karten. Öffne danach diesen Link noch einmal, dann siehst du, was du anbieten kannst.')}
-      <p class="fine">${you.at ? `Der Link zeigt den Stand vom ${new Date(you.at).toLocaleString('de-DE', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })} Uhr. ` : ''}Kommen neue Karten dazu, muss dein Gegenüber einen neuen Link schicken.</p>
-      <div class="actions" id="deal" hidden><button type="button" class="btn quiet" id="send">Vorschlag schicken</button><button type="button" class="btn quiet" id="book">Tausch ist erledigt</button></div></div>`;
+  view.innerHTML = `${dex(friend ? `Tausch mit ${who}` : 'Tauschen', `<div class="scale"><div><span>Du gibst</span><strong id="out"></strong></div><div><span>Du bekommst</span><strong id="in"></strong></div></div><p class="verdict" role="status"></p><button type="button" class="btn" id="fair" ${both ? '' : 'hidden'}>Fairen Tausch vorschlagen</button>`)}
+    <div class="page">${friend ? '<label class="check"><input type="checkbox" id="singles"> Auch Karten zeigen, die nur einmal da sind</label>' : ''}
+      ${side('get', friend ? `Karten von ${who}` : 'Doppelte von deinem Gegenüber', getNew, getMore, ['Fehlt dir noch', 'Hast du schon'], friend ? `${who} hat gerade keine Karte doppelt.` : 'In diesem Link stehen keine doppelten Karten.')}
+      ${side('give', singles ? 'Deine Karten' : 'Deine Doppelten', giveNew, giveMore, friend ? [`Fehlt ${who}`, `Hat ${who} schon`] : ['Fehlt deinem Gegenüber', 'Hat dein Gegenüber schon'], store.owned.size ? 'Du hast gerade keine Karte doppelt. Ab der zweiten gleichen Karte kannst du sie hier anbieten.' : friend ? 'Dein Buch ist noch leer. Scanne zuerst deine eigenen Karten.' : 'Scanne zuerst deine eigenen Karten. Öffne danach diesen Link noch einmal, dann siehst du, was du anbieten kannst.')}
+      <p class="fine" ${friend ? 'hidden' : ''}>${you.at ? `Der Link zeigt den Stand vom ${new Date(you.at).toLocaleString('de-DE', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })} Uhr. ` : ''}Kommen neue Karten dazu, muss dein Gegenüber einen neuen Link schicken.</p>
+      <div class="actions" id="deal" hidden><button type="button" class="btn quiet" id="send">${friend ? 'Anfrage schicken' : 'Vorschlag schicken'}</button><button type="button" class="btn quiet" id="book" ${friend ? 'hidden' : ''}>Tausch ist erledigt</button></div></div>`;
   view.querySelector('.gear').onclick = showSettings;
   refresh = () => {};
   const update = () => {
@@ -317,15 +326,25 @@ async function showSwap(data) {
     view.querySelector('#deal').hidden = !picked.size;
     view.querySelectorAll('.rows [aria-pressed]').forEach((x) => x.setAttribute('aria-pressed', picked.has(x.dataset.key)));
   };
-  const fill = (id, list, wishes) => view.querySelector(id)?.append(...list.map((x) => {
-    const li = rowFor(x.card, { note: `${x.card.set.name}, ${VARIANTS[x.v]}${wishes.has(x.card.id) ? ', auf der Wunschliste' : ''}`, side: price(x.each), sub: `${x.n} übrig` });
+  const draw = (x, wishes) => {
+    const li = rowFor(x.card, { note: `${x.card.set.name}, ${VARIANTS[x.v]}${wishes.has(x.card.id) ? ', auf der Wunschliste' : ''}`, side: price(x.each), sub: x.n ? `${x.n} übrig` : 'einzige' });
     const b = li.firstChild;
     b.dataset.key = key(x);
     b.classList.add('select');
     b.setAttribute('aria-pressed', 'false');
     b.onclick = () => { if (!picked.delete(key(x))) picked.add(key(x)); update(); };
     return li;
-  }));
+  };
+  const fill = (id, list, wishes, from = 0) => {
+    const ul = view.querySelector(id);
+    if (!ul) return;
+    ul.append(...list.slice(from, from + 80).map((x) => draw(x, wishes)));
+    update();
+    if (list.length <= from + 80) return;
+    const more = el('<li><button type="button" class="btn quiet more">Mehr anzeigen</button></li>');
+    more.firstChild.onclick = () => { more.remove(); fill(id, list, wishes, from + 80); };
+    ul.append(more);
+  };
   fill('#get', getNew, store.wishes);
   fill('#get-more', getMore, store.wishes);
   fill('#give', giveNew, you.wishes);
@@ -333,14 +352,28 @@ async function showSwap(data) {
   view.querySelector('#fair').onclick = () => {
     picked.clear();
     // Moeglichst nur Karten, die der anderen Seite wirklich fehlen
-    let [a, b] = fair(giveNew, getNew);
-    if (!a.length) [a, b] = fair(give, get);
+    const free = (l) => l.filter((x) => x.n);
+    let [a, b] = fair(free(giveNew), free(getNew));
+    if (!a.length) [a, b] = fair(free(give), free(get));
     for (const x of [...a, ...b]) picked.add(key(x));
     update();
     if (!picked.size) toast('Dafür passen die Werte zu schlecht zusammen. Wähle selbst aus.');
   };
   const lines = (l) => l.map((x) => `${x.card.de}, ${x.card.set.name} ${label(x.card)}, ${VARIANTS[x.v]}`).join('\n') || 'nichts';
-  view.querySelector('#send').onclick = guard(() => shareText(`Mein Tauschvorschlag:\n\nDu bekommst (${euro(total(chosen(give)))}):\n${lines(chosen(give))}\n\nIch bekomme (${euro(total(chosen(get)))}):\n${lines(chosen(get))}`, 'Vorschlag kopiert'));
+  if (friend) {
+    const box = view.querySelector('#singles');
+    box.checked = singles;
+    box.onchange = () => swapView(you, { ...friend, singles: box.checked, picked: [...picked] });
+    const send = view.querySelector('#send');
+    send.classList.remove('quiet');
+    send.onclick = guard(async () => {
+      send.disabled = true;
+      const items = (l) => chosen(l).map((x) => [x.card.id, x.v, 1]);
+      try { await pals.ask(friend.id, items(give), items(get)); } finally { send.disabled = false; }
+      location.hash = '#/freunde';
+      toast(`Anfrage an ${friend.name} ist raus`, 'Bescheid sagen', () => shareText(`Ich habe dir im Kartenbuch einen Tausch angefragt. Schau mal rein:\n${location.origin}${location.pathname}#/freunde`, 'Nachricht kopiert').catch(console.warn));
+    });
+  } else view.querySelector('#send').onclick = guard(() => shareText(`Mein Tauschvorschlag:\n\nDu bekommst (${euro(total(chosen(give)))}):\n${lines(chosen(give))}\n\nIch bekomme (${euro(total(chosen(get)))}):\n${lines(chosen(get))}`, 'Vorschlag kopiert'));
   view.querySelector('#book').onclick = guard(async () => {
     const out = chosen(give); const back = chosen(get);
     const run = async (sign) => {
@@ -354,6 +387,198 @@ async function showSwap(data) {
   });
   update();
 }
+
+// ---------- Freunde ----------
+const when = (iso) => { const d = new Date(iso); return `${d.toDateString() === new Date().toDateString() ? 'heute' : d.toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' })}, ${d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr`; };
+const amount = (n, one, many) => `${num(n)} ${n === 1 ? one : many}`;
+const itemsOf = (list) => list.map(([id, v, n]) => { const card = catalog.byId.get(id); return card && { card, v, n, each: prices.of(card, v) }; }).filter(Boolean);
+const valueOf = (list) => itemsOf(list).reduce((s, x) => s + x.n * x.each, 0);
+const tradeState = (t) => (t.state === 'offen' ? (t.mine ? 'Wartet auf Antwort' : 'Neu, bitte antworten') : t.state === 'ja' ? 'Getauscht' : t.state === 'nein' ? 'Abgelehnt' : 'Zurückgezogen');
+const backBar = (href, title, sub) => `<header class="bar"><a class="back" href="${href}" aria-label="Zurück"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 5-7 7 7 7"/></svg></a><div><h1>${title}</h1><p>${sub}</p></div></header>`;
+
+function badge() {
+  const n = pals.waiting();
+  const tab = document.querySelector('.tabs a[href="#/listen"]');
+  tab.querySelector('i')?.remove();
+  if (n) tab.append(el(`<i aria-label="${amount(n, 'neue Anfrage', 'neue Anfragen')}">${n}</i>`));
+}
+
+function palsChanged({ before, changed, done }) {
+  badge();
+  const now = pals.state;
+  const old = (list, x) => before?.[list].find((y) => y.id === x.id);
+  const news = !now ? null : done.length ? `Tausch mit ${done[0].name} ist in deinem Buch eingetragen`
+    : before && (now.trades.filter((t) => !t.mine && t.state === 'offen' && !old('trades', t)).map((t) => `${t.name} möchte mit dir tauschen`)[0]
+      || now.trades.filter((t) => t.mine && t.state === 'nein' && old('trades', t)?.state === 'offen').map((t) => `${t.name} hat deine Anfrage abgelehnt`)[0]
+      || now.friends.filter((f) => f.state === 'rein' && !old('friends', f)).map((f) => `${f.name} möchte dein Freund sein`)[0]
+      || now.friends.filter((f) => f.state === 'ja' && old('friends', f)?.state === 'raus').map((f) => `${f.name} und du seid jetzt Freunde`)[0]);
+  const page = location.hash.split('/')[1];
+  if (news) toast(news, ...(page === 'freunde' ? [] : ['Ansehen', () => { location.hash = '#/freunde'; }]));
+  if (done.length) remember().catch(console.warn);
+  const typing = document.activeElement?.matches('input:not([type=checkbox])') && document.activeElement.value;
+  if (!sheet.open && !typing && (done.length || (changed && ['freunde', 'anfrage', 'listen'].includes(page)))) { const y = scrollY; refresh(); scrollTo(0, y); }
+}
+
+function showFriends(code = '') {
+  refresh = () => showFriends(code);
+  const me = pals.state;
+  if (!pals.active()) {
+    view.innerHTML = `${dex('Freunde', '<p>Seht gegenseitig eure Karten und fragt Tausche direkt in der App an.</p>')}
+      <div class="page"><form class="field"><label for="nick">Dein Spitzname</label><input id="nick" type="text" maxlength="20" autocomplete="off" required minlength="2"><button class="btn">Freunde einschalten</button></form>
+        <p class="fine">Du brauchst keine E-Mail und kein Passwort. Damit deine Freunde deine Karten sehen, werden Spitzname, Kartenliste, Wunschliste und Tauschanfragen auf einem Server in Frankfurt gespeichert (Anbieter: Supabase). Nur bestätigte Freunde sehen deine Karten. Deine Fotos bleiben auf dem Handy. Nimm am besten nicht deinen echten Namen. In den Einstellungen kannst du alles wieder löschen.</p></div>`;
+    view.querySelector('.gear').onclick = showSettings;
+    const form = view.querySelector('form');
+    form.onsubmit = (e) => { e.preventDefault(); guard(async () => {
+      const b = form.querySelector('button');
+      b.disabled = true;
+      try { await pals.join(form.querySelector('input').value); showFriends(code); } finally { b.disabled = false; }
+    })(); };
+    return;
+  }
+  if (!me) {
+    view.innerHTML = `${dex('Freunde', '<p>Deine Freunde werden geladen …</p><button type="button" class="btn quiet">Noch einmal versuchen</button>')}`;
+    view.querySelector('.gear').onclick = showSettings;
+    view.querySelector('.screen .btn').onclick = guard(() => pals.sync());
+    return;
+  }
+  const asks = me.friends.filter((f) => f.state === 'rein');
+  const friends = me.friends.filter((f) => f.state === 'ja');
+  const out = me.friends.filter((f) => f.state === 'raus');
+  const open = me.trades.filter((t) => t.state === 'offen').sort((a, b) => a.mine - b.mine);
+  const past = me.trades.filter((t) => t.state !== 'offen');
+  view.innerHTML = `${dex('Freunde', `<span>Dein Freundescode, ${esc(me.name)}</span><strong class="mycode">${me.code.slice(0, 4)} ${me.code.slice(4)}</strong><button type="button" class="btn" id="tell">Code verschicken</button>`)}
+    <div class="page">
+      <form class="field"><label for="code">Code von deinem Freund</label><input id="code" type="text" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" required value="${esc(code)}"><button class="btn quiet">Freund hinzufügen</button></form>
+      ${asks.length ? '<h2>Möchte dein Freund sein</h2><ul class="pals" id="asks"></ul>' : ''}
+      ${open.length ? '<h2>Tauschanfragen</h2><ul class="rows" id="open"></ul>' : ''}
+      <h2>Deine Freunde</h2>${friends.length || out.length ? '<ul class="pals" id="friends"></ul>' : '<p class="note">Noch keine. Verschicke deinen Code oder gib den Code von deinem Freund ein.</p>'}
+      ${past.length ? '<h2>Letzte Tausche</h2><ul class="rows" id="past"></ul>' : ''}</div>`;
+  view.querySelector('.gear').onclick = showSettings;
+  view.querySelector('#tell').onclick = guard(() => shareText(`Lass uns im Kartenbuch Freunde werden! Mein Freundescode: ${me.code}\n${location.origin}${location.pathname}#/freunde/${me.code}`, 'Freundescode kopiert'));
+  const form = view.querySelector('form');
+  form.onsubmit = (e) => { e.preventDefault(); guard(async () => {
+    const b = form.querySelector('button'); const input = form.querySelector('input');
+    b.disabled = true;
+    const was = new Set(friends.map((f) => f.id));
+    try { await pals.addFriend(input.value); } finally { b.disabled = false; }
+    if (location.hash.startsWith('#/freunde/')) history.replaceState(null, '', '#/freunde');
+    if (!location.hash.startsWith('#/freunde')) return;
+    showFriends();
+    if (!pals.state.friends.some((f) => f.state === 'ja' && !was.has(f.id))) toast('Anfrage ist raus. Dein Freund muss sie noch bestätigen.');
+  })(); };
+  view.querySelector('#asks')?.append(...asks.map((f) => {
+    const li = el(`<li><span><b>${esc(f.name)}</b></span><button type="button" class="btn">Annehmen</button><button type="button" class="btn quiet">Ablehnen</button></li>`);
+    const [yes, no] = li.querySelectorAll('button');
+    yes.onclick = guard(async () => { yes.disabled = no.disabled = true; try { await pals.answerFriend(f.id, true); } finally { yes.disabled = no.disabled = false; } });
+    no.onclick = guard(async () => { yes.disabled = no.disabled = true; try { await pals.answerFriend(f.id, false); } finally { yes.disabled = no.disabled = false; } });
+    return li;
+  }));
+  view.querySelector('#friends')?.append(...friends.map((f) => el(`<li><a href="#/freund/${f.id}"><span><b>${esc(f.name)}</b><small>${f.at ? `${amount(f.cards, 'Karte', 'Karten')}, Stand ${when(f.at)}` : 'Noch keine Karten'}</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 5 7 7-7 7"/></svg></a></li>`)),
+    ...out.map((f) => {
+      const li = el(`<li><span><b>${esc(f.name)}</b><small>Hat noch nicht bestätigt</small></span><button type="button" class="btn quiet">Zurückziehen</button></li>`);
+      li.querySelector('button').onclick = guard(() => pals.answerFriend(f.id, false));
+      return li;
+    }));
+  const tradeRow = (t) => {
+    const first = itemsOf(t.get)[0] || itemsOf(t.give)[0];
+    const li = el(`<li><a class="row" href="#/anfrage/${t.id}"><span class="row-name">${esc(t.name)}<small>Du bekommst ${amount(t.get.length, 'Karte', 'Karten')}, gibst ${amount(t.give.length, 'Karte', 'Karten')}</small></span><span class="row-side state-${t.state}${t.mine ? '' : ' theirs'}">${tradeState(t)}<small>${when(t.decided || t.at)}</small></span></a></li>`);
+    if (first) li.firstChild.prepend(cardImage(first.card));
+    return li;
+  };
+  view.querySelector('#open')?.append(...open.map(tradeRow));
+  view.querySelector('#past')?.append(...past.map(tradeRow));
+}
+
+// Karten eines Freundes laden; liefert dieselbe Form wie ein Tausch-Link, dazu alle Karten
+async function loadFriend(id) {
+  const f = await pals.cardsOf(id);
+  const all = Object.entries(f.cards).filter(([c]) => catalog.byId.has(c)).flatMap(([c, n]) => Object.entries(n).map(([v, k]) => ({ id: c, v: Number(v), n: k - 1 })));
+  const owned = new Map();
+  for (const x of all) owned.set(x.id, (owned.get(x.id) || 0) | x.v);
+  return { id: f.id, name: f.name, at: f.at, owned, spare: all, wishes: new Set(f.wishes.filter((c) => catalog.byId.has(c))) };
+}
+async function withFriend(id, fn) {
+  const here = location.hash;
+  refresh = () => {};
+  view.innerHTML = `${backBar('#/freunde', 'Karten werden geladen …', '')}`;
+  try {
+    const f = await loadFriend(id);
+    if (location.hash === here) fn(f);
+  } catch (e) {
+    if (location.hash !== here) return;
+    view.innerHTML = `${backBar('#/freunde', 'Hat nicht geklappt', '')}<div class="page"><p class="note">${esc(e.message)}</p><button type="button" class="btn">Noch einmal versuchen</button></div>`;
+    view.querySelector('.btn').onclick = () => withFriend(id, fn);
+  }
+}
+
+let palMode = 'alle';
+function showFriend(f) {
+  const all = f.spare.map((x) => { const card = catalog.byId.get(x.id); return { ...x, card, each: prices.of(card, x.v) }; }).sort((a, b) => b.each - a.each);
+  const lists = { alle: all, doppelt: all.filter((x) => x.n), fehlt: all.filter((x) => !store.owned.has(x.id)) };
+  let shown = 60;
+  view.innerHTML = `${backBar('#/freunde', esc(f.name), f.at ? `Stand ${when(f.at)}` : 'Noch keine Karten')}
+    <dl class="stats"><div><dt>Verschiedene Karten</dt><dd>${num(f.owned.size)}</dd></div><div><dt>Wert</dt><dd>${euro(all.reduce((s, x) => s + (x.n + 1) * x.each, 0))}</dd></div></dl>
+    <div class="page tight"><a class="btn" href="#/tauschen/${f.id}">Tausch anfragen</a></div>
+    <div class="filter" role="group" aria-label="Karten filtern">${[['alle', 'Alle'], ['doppelt', `Doppelte (${lists.doppelt.length})`], ['fehlt', `Fehlt mir (${lists.fehlt.length})`]].map(([k, t]) => `<button type="button" data-mode="${k}">${t}</button>`).join('')}</div>
+    <div class="page"><p class="fine" id="hint"></p><ul class="rows"></ul><button type="button" class="btn quiet more">Mehr anzeigen</button><button type="button" class="btn quiet danger" id="end">Freundschaft beenden</button></div>`;
+  const draw = () => {
+    const list = lists[palMode];
+    view.querySelectorAll('[data-mode]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.mode === palMode));
+    view.querySelector('#hint').textContent = list.length ? 'Tippe auf eine Karte, die du haben möchtest.' : 'Hier ist gerade keine Karte.';
+    view.querySelector('.rows').replaceChildren(...list.slice(0, shown).map((x) => {
+      const li = rowFor(x.card, { note: `${x.card.set.name}, ${VARIANTS[x.v]}${store.owned.has(x.id) ? '' : ', fehlt dir'}`, side: price(x.each), sub: x.n ? `${x.n + 1}× da` : '' });
+      li.firstChild.onclick = () => { location.hash = `#/tauschen/${f.id}/${encodeURIComponent(x.id)}/${x.v}`; };
+      return li;
+    }));
+    view.querySelector('.more').hidden = list.length <= shown;
+  };
+  view.querySelectorAll('[data-mode]').forEach((b) => { b.onclick = () => { palMode = b.dataset.mode; shown = 60; draw(); }; });
+  view.querySelector('.more').onclick = () => { shown += 100; draw(); };
+  view.querySelector('#end').onclick = guard(async () => {
+    if (!confirm(`Freundschaft mit ${f.name} beenden? Ihr seht eure Karten dann nicht mehr, und offene Anfragen werden gelöscht.`)) return;
+    await pals.answerFriend(f.id, false);
+    location.hash = '#/freunde';
+  });
+  draw();
+}
+
+function showOffer(id) {
+  refresh = () => showOffer(id);
+  const t = pals.state?.trades.find((x) => x.id === id);
+  if (!t) { location.hash = '#/freunde'; return; }
+  const [a, b] = [valueOf(t.give), valueOf(t.get)];
+  const open = t.state === 'offen';
+  const gap = Math.abs(a - b);
+  view.innerHTML = `${dex(`Tausch mit ${esc(t.name)}`, `<div class="scale"><div><span>Du gibst</span><strong>${euro(a)}</strong></div><div><span>Du bekommst</span><strong>${euro(b)}</strong></div></div><p class="verdict">${open ? (gap <= Math.max(50, Math.max(a, b) * 0.1) ? '✓ Fairer Tausch' : a > b ? `Du gibst ${euro(gap)} mehr, als du bekommst.` : `Du bekommst ${euro(gap)} mehr, als du gibst.`) : `${tradeState(t)}, ${when(t.decided || t.at)}`}</p>`)}
+    <div class="page"><h2>Du bekommst</h2><ul class="rows" id="get"></ul><h2>Du gibst</h2><ul class="rows" id="give"></ul>
+      ${open ? (t.mine ? `<p class="fine">${esc(t.name)} muss noch antworten.</p><div class="actions"><button type="button" class="btn quiet" id="no">Anfrage zurückziehen</button></div>`
+        : '<p class="fine">Nimm an, wenn ihr die Karten wirklich tauscht. Die App trägt den Tausch dann in beide Bücher ein.</p><div class="actions"><button type="button" class="btn" id="yes">Annehmen</button><button type="button" class="btn quiet" id="no">Ablehnen</button></div>') : ''}
+      <a class="btn quiet wide-btn" href="#/freunde">Zurück zu den Freunden</a></div>`;
+  view.querySelector('.gear').onclick = showSettings;
+  for (const [side, list] of [['#get', t.get], ['#give', t.give]]) {
+    const items = itemsOf(list);
+    view.querySelector(side).append(...items.map((x) => rowFor(x.card, { note: `${x.card.set.name} ${label(x.card)}, ${VARIANTS[x.v]}`, side: price(x.each), sub: x.n > 1 ? `${x.n}×` : !open || side === '#give' ? '' : store.countOf(x.card.id, x.v) ? 'hast du schon' : 'neu für dich' })));
+    if (!list.length) view.querySelector(side).append(el('<li class="note">Nichts</li>'));
+    else if (items.length < list.length) view.querySelector(side).append(el('<li class="note">Weitere Karten kennt deine App noch nicht. Lade sie neu.</li>'));
+  }
+  const buttons = view.querySelectorAll('#yes, #no');
+  const reply = (yes) => guard(async () => {
+    buttons.forEach((x) => { x.disabled = true; });
+    try { await pals.answer(id, yes); } finally { buttons.forEach((x) => { x.disabled = false; }); }
+    if (location.hash === `#/anfrage/${id}`) location.hash = '#/freunde';
+    if (!yes) toast(t.mine ? 'Anfrage zurückgezogen' : 'Anfrage abgelehnt');
+  });
+  if (open) view.querySelector('#no').onclick = reply(false);
+  if (open && !t.mine) view.querySelector('#yes').onclick = reply(true);
+}
+
+// Regelmaessig nachsehen, solange die App offen ist
+let ticks = 0;
+const look4news = () => { if (!document.hidden && navigator.onLine && pals.active()) pals.sync().catch((e) => { if (e.gone) lostAccount(e); else console.warn(e); }); };
+const lostAccount = guard(async (e) => { await pals.reset(); toast(e.message); });
+setInterval(() => { if (++ticks % 4 === 0 || ['freunde', 'anfrage', 'freund'].includes(location.hash.split('/')[1])) look4news(); }, 15000);
+document.addEventListener('visibilitychange', look4news);
+window.addEventListener('online', look4news);
 
 // ---------- Set als Ordnerseiten ----------
 function pocket(card) {
@@ -868,11 +1093,12 @@ function showSettings() {
   sheet.onclose = null;
   sheet.classList.remove('scanned');
   sheet.innerHTML = `<h2>Sicherung und Einstellungen</h2>
-    <p>Deine Sammlung liegt nur auf diesem Handy. Sichere sie ab und zu als Datei, damit sie ein neues Handy oder gelöschte Browserdaten übersteht.</p>
+    <p>${pals.active() ? 'Deine Fotos liegen nur auf diesem Handy, die Kartenliste sehen auch deine Freunde.' : 'Deine Sammlung liegt nur auf diesem Handy.'} Sichere sie ab und zu als Datei, damit sie ein neues Handy oder gelöschte Browserdaten übersteht.${pals.active() ? ' In der Sicherung steckt auch dein Freunde-Konto, gib sie deshalb nicht weiter.' : ''}</p>
     <div class="actions"><button type="button" class="btn" id="save">Sicherung speichern</button>
     <label class="btn quiet">Sicherung laden<input type="file" accept="application/json,.json" id="load"></label></div>
     <label class="check"><input type="checkbox" id="own"> Eigene Scans statt der Kartenbilder zeigen</label>
     <label class="check"><input type="checkbox" id="live"> Einzelne Karten laufend erkennen, ohne Foto-Knopf</label>
+    ${pals.active() ? '<h3>Freunde</h3><div class="actions"><button type="button" class="btn quiet" id="rename">Spitznamen ändern</button><button type="button" class="btn quiet danger" id="leave">Freunde-Konto löschen</button></div>' : ''}
     <p class="fine">Kartendaten von TCGdex und pokemon-tcg-data, Stand ${esc(catalog.built.split('-').reverse().join('.'))}. Preise von Cardmarket. Kartenbilder und aktuelle Preise werden bei Bedarf von tcgdex.net und pokemontcg.io geladen, dabei wird nur die Kartennummer übertragen. Inoffizielles Fanprojekt, nicht mit Nintendo oder The Pokémon Company verbunden.</p>
     <div class="actions"><button type="button" class="btn quiet" id="close">Schließen</button></div>`;
   const own = sheet.querySelector('#own');
@@ -882,6 +1108,19 @@ function showSettings() {
   live.onchange = () => setting('laufend', live.checked);
   own.onchange = () => setting('eigeneFotos', own.checked);
   sheet.querySelector('#close').onclick = () => sheet.close();
+  if (pals.active()) {
+    sheet.querySelector('#rename').onclick = guard(async () => {
+      const name = prompt('Neuer Spitzname', pals.state?.name || '');
+      if (name === null) return;
+      await pals.rename(name);
+      sheet.close(); refresh(); toast('Spitzname geändert');
+    });
+    sheet.querySelector('#leave').onclick = guard(async () => {
+      if (!confirm('Freunde-Konto löschen? Spitzname, Kartenliste, Freunde und Anfragen werden vom Server gelöscht. Deine Karten auf dem Handy bleiben.')) return;
+      await pals.leave();
+      sheet.close(); refresh(); toast('Freunde-Konto gelöscht');
+    });
+  }
   sheet.querySelector('#save').onclick = guard(saveBackup);
   sheet.querySelector('#load').onchange = guard(async (e) => {
     const file = e.target.files[0];
@@ -892,6 +1131,9 @@ function showSettings() {
       if (err instanceof SyntaxError) throw new Error('Die Datei ist keine Kartenbuch-Sicherung.');
       throw err;
     }
+    await pals.load();
+    pals.sync().catch(console.warn);
+    badge();
     sheet.close();
     refresh();
     toast(`${r.cards === 1 ? '1 Karte' : `${r.cards} Karten`} geladen${r.skipped ? `, ${r.skipped} unbekannte ausgelassen` : ''}`);
@@ -904,14 +1146,17 @@ function route() {
   stopScan();
   sheet.onclose = null;
   if (sheet.open) sheet.close();
-  const [, name = 'buch', arg] = location.hash.split('/');
+  const [, name = 'buch', arg, card, v] = location.hash.split('/');
   document.body.classList.toggle('scanning', name === 'scan');
   document.querySelectorAll('.tabs a').forEach((a) => {
-    const on = a.hash === `#/${{ set: 'buch', tausch: 'listen' }[name] || name}`;
+    const on = a.hash === `#/${{ set: 'buch', tausch: 'listen', freunde: 'listen', freund: 'listen', tauschen: 'listen', anfrage: 'listen' }[name] || name}`;
     if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
   window.scrollTo(0, 0);
-  if (name === 'set') { setMode = 'alle'; showSet(decodeURIComponent(arg || '')); } else if (name === 'scan') showScan(); else if (name === 'suche') showSearch(); else if (name === 'wert') showValue(); else if (name === 'listen') showLists(); else if (name === 'tausch') showSwap(arg || ''); else showBook();
+  if (name === 'set') { setMode = 'alle'; showSet(decodeURIComponent(arg || '')); } else if (name === 'scan') showScan(); else if (name === 'suche') showSearch(); else if (name === 'wert') showValue(); else if (name === 'listen') showLists(); else if (name === 'tausch') showSwap(arg || ''); else if (name === 'freunde') showFriends(arg || ''); else if (name === 'freund') withFriend(arg, showFriend); else if (name === 'anfrage') showOffer(arg); else if (name === 'tauschen') {
+    const want = card && `${decodeURIComponent(card)}/${v}`;
+    withFriend(arg, (f) => swapView(f, { id: f.id, name: f.name, picked: want ? [`get/${want}`] : [], singles: Boolean(want) && !f.spare.some((x) => x.n && `${x.id}/${x.v}` === want) }));
+  } else showBook();
 }
 
 try {
@@ -935,6 +1180,9 @@ try {
   window.addEventListener('hashchange', route);
   if (!location.hash) history.replaceState(null, '', '#/buch');
   route();
+  await pals.start(palsChanged);
+  badge();
+  if (/^#\/(freund|anfrage|tauschen|listen)/.test(location.hash)) route(); // das Konto war beim ersten Zeichnen noch nicht geladen
 } catch (e) {
   console.error(e);
   view.innerHTML = '<p class="note">Das Kartenbuch lässt sich nicht öffnen. Falls du im privaten Modus bist, öffne die App in einem normalen Fenster. Sonst prüfe die Verbindung und lade neu.</p>';
