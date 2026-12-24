@@ -4,12 +4,14 @@ Pokémon-Karten mit der Handykamera scannen, in einem virtuellen Sammelordner ab
 
 - **Scannen:** Die App erkennt Karten an Motiv, Name und Sammlernummer. Das passiert komplett auf dem Handy.
 - **Buch:** Alle Sets als Ordnerseiten mit neun Taschen. Vorhandene Karten zeigen ihr Bild, leere Taschen Nummer und Name.
-- **Fehlliste:** Pro Set filtern und als Text teilen, zum Beispiel zum Tauschen.
+- **Wert:** Gesamtwert der Sammlung, Verlauf, Preisliste aller Karten, auch als Tabelle (CSV) zum Speichern.
+- **Fehlliste:** Pro Set filtern, nach Preis sortieren und teilen. Oben steht, was die fehlenden Karten zusammen kosten.
+- **Listen:** Wunschliste mit Gesamtkosten und Doppelte mit Tauschwert, beide zum Teilen.
 - **Ausführungen und Doppelte:** Normal, Reverse Holo, Holo und 1. Edition werden getrennt gezählt.
 - **Suche:** Deutscher oder englischer Name, Setname oder Nummer.
 - **Sicherung:** Sammlung samt eigener Scans als Datei speichern und wieder laden.
 
-Die Sammlung liegt nur im Speicher des Handys. Es gibt kein Konto und keinen Server. Ins Internet geht die App nur, um Kartenbilder zu laden. Einmal geladene Bilder bleiben offline verfügbar.
+Die Sammlung liegt nur im Speicher des Handys. Es gibt kein Konto und keinen Server. Ins Internet geht die App nur, um Kartenbilder und aktuelle Preise zu laden. Übertragen wird dabei nur die Kartennummer. Einmal geladene Bilder bleiben offline verfügbar.
 
 ## Aufs Handy bringen
 
@@ -45,14 +47,26 @@ node tools/build-looks.mjs /tmp/kartenbilder
 
 Danach in `sw.js` die `VERSION` erhöhen, damit installierte Apps die neuen Dateien holen. `cards.json` und `looks.bin` gehören zusammen und müssen immer gemeinsam gebaut werden.
 
+## Preise
+
+Grundlage ist die öffentliche Preisliste von Cardmarket als Momentaufnahme in `data/prices.json`. Eigene und gewünschte Karten frischt die App höchstens einmal am Tag über TCGdex auf (120 Karten je Durchgang), jede andere Karte beim Öffnen. Angezeigt wird der mittlere Wert aus Trend, 7-Tage- und 30-Tage-Schnitt. Neue Momentaufnahme bauen:
+
+```sh
+curl -o /tmp/price_guide.json https://downloads.s3.cardmarket.com/productCatalog/priceGuide/price_guide_6.json
+node tools/build-prices.mjs /tmp/price_guide.json
+```
+
+Nach jedem `build-data.mjs` muss auch `build-prices.mjs` laufen, danach in `sw.js` die `VERSION` erhöhen.
+
 ## Grenzen
 
+- Preise sind Richtwerte über alle Sprachen und Zustände, kein Ankaufspreis. Karten aus M26 werden nur mit einer neuen Momentaufnahme aktualisiert.
 - Enthalten sind internationale Karten (deutsch und englisch), keine japanischen Sets und nicht Pokémon TCG Pocket.
 - Ob eine Karte Normal, Reverse Holo oder 1. Edition ist, erkennt die Kamera nicht. Das wählst du beim Ablegen.
 
 ## Quellen
 
-Kartendaten: [TCGdex](https://github.com/tcgdex/cards-database) (MIT) und [pokemon-tcg-data](https://github.com/PokemonTCG/pokemon-tcg-data). Kartenbilder: tcgdex.net und pokemontcg.io. Texterkennung: [Tesseract.js](https://github.com/naptha/tesseract.js) (Apache 2.0). Schrift: Cabin (OFL).
+Kartendaten: [TCGdex](https://github.com/tcgdex/cards-database) (MIT) und [pokemon-tcg-data](https://github.com/PokemonTCG/pokemon-tcg-data). Kartenbilder: tcgdex.net und pokemontcg.io. Texterkennung: [Tesseract.js](https://github.com/naptha/tesseract.js) (Apache 2.0). Schriften: Chakra Petch und Barlow (OFL). Preise: [Cardmarket](https://www.cardmarket.com), teils über TCGdex.
 
 Inoffizielles Fanprojekt, nicht mit Nintendo, Game Freak oder The Pokémon Company verbunden.
 

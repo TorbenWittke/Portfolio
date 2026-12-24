@@ -29,14 +29,8 @@ export function buildCatalog(data) {
       }
     }
   }
-  // Nachdrucke ohne eigene Bilder: Motiv kommt von einer gleichnamigen Karte der letzten Jahre
-  for (const set of sets.values()) {
-    if (!set.reprint) continue;
-    for (const card of set.cards) {
-      card.like = cards.filter((c) => c.en === card.en && c.set !== set && ['sv', 'me'].includes(c.set.serie) && c.set.date < set.date
-        && Number(c.num) <= c.set.total && c.rarity !== 'Promo' && !c.set.id.startsWith('30th')).map((c) => c.index);
-    }
-  }
+  // Nachdrucke ohne eigene Bilder: Motiv von der Karte uebernehmen, von der es stammt
+  for (const set of sets.values()) set.reprint?.forEach((ids, i) => { set.cards[i].like = ids.map((id) => byId.get(id)?.index).filter((x) => x !== undefined); });
   const reprints = cards.filter((c) => c.like?.length);
   return { reprints, cards, byId, byNumber, names, sets, series: data.series, built: data.built };
 }

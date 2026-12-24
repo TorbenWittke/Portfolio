@@ -7,6 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
+import { kindsOf } from '../js/prices.js';
 
 const [tcgdex, ptcg] = process.argv.slice(2);
 if (!tcgdex || !ptcg) {
@@ -47,12 +48,13 @@ const SET_NAMES = { swshp: 'SWSH Promokarten' };
 // Sets, die in den Quelldaten noch fehlen. Sobald TCGdex sie fuehrt: hier entfernen und die dortige
 // Set-ID auf diese ID umschreiben, sonst verlieren vorhandene Sammlungen ihre Eintraege.
 // `reprint`: Motive stammen aus frueheren Sets, eigene Bilder gibt es noch nicht.
+// Eintrag: deutscher Name, englischer Name, Ausfuehrung, Cardmarket-Produkt, Karten mit demselben Motiv
 const holo = 4; const normal = 1;
 const EXTRA = [{
-  id: 'mcd26', name: "McDonald's Kollektion 2026", en: "McDonald's Collection 2026", code: 'M26', date: '2026-11-03', total: 15, serie: 'mc', alt: 0, reprint: 1,
-  list: [['Silvarro', 'Decidueye', normal], ['Skelabra', 'Chandelure', holo], ['Delfinator', 'Palafin', holo], ['Pikachu', 'Pikachu', holo], ['Mimigma', 'Mimikyu', holo],
-    ['Lucario', 'Lucario', holo], ['Resladero', 'Hawlucha', normal], ['Despotar', 'Tyranitar', holo], ['Absol', 'Absol', normal], ['Zoroark', 'Zoroark', normal],
-    ['Metagross', 'Metagross', normal], ['Jirachi', 'Jirachi', holo], ['Evoli', 'Eevee', normal], ['Relaxo', 'Snorlax', normal], ['Wolly', 'Wooloo', normal]],
+  id: 'mcd26', name: "McDonald's Kollektion 2026", en: "McDonald's Collection 2026", code: 'M26', date: '2026-11-03', total: 15, serie: 'mc', alt: 0,
+  list: [['Silvarro', 'Decidueye', normal, 920953, ['sv06.5-005']], ['Skelabra', 'Chandelure', holo, 920956, ['sv03-038']], ['Delfinator', 'Palafin', holo, 920958, ['sv03-062']], ['Pikachu', 'Pikachu', holo, 920960, ['sv05-051']], ['Mimigma', 'Mimikyu', holo, 920961, ['me02-042']],
+    ['Lucario', 'Lucario', holo, 920964, ['sv01-114']], ['Resladero', 'Hawlucha', normal, 920967, ['sv01-118']], ['Despotar', 'Tyranitar', holo, 920976, ['sv02-135']], ['Absol', 'Absol', normal, 920980, ['sv06.5-030']], ['Zoroark', 'Zoroark', normal, 920954, ['sv10.5w-062']],
+    ['Metagross', 'Metagross', normal, 920986, ['sv05-115']], ['Jirachi', 'Jirachi', holo, 920990, ['sv07-098']], ['Evoli', 'Eevee', normal, 920993, ['sv06.5-050']], ['Relaxo', 'Snorlax', normal, 920996, ['sv06-136']], ['Wolly', 'Wooloo', normal, 920999, ['sv07-124']]],
 }];
 const natural = new Intl.Collator('en', { numeric: true }).compare;
 const pick = (n) => (typeof n === 'string' ? n : n?.de || n?.en || Object.values(n || {})[0]);
@@ -91,6 +93,25 @@ function altImages(set, cards) {
   return same / Math.min(cards.length, theirs.size) > 0.8 ? hit.id : 0;
 }
 
+// Cardmarket-Produkte je Karte fuer build-prices.mjs
+const products = {};
+function market(card, id) {
+  const all = card.thirdParty?.cardmarket;
+  const list = Array.isArray(card.variants) ? card.variants : [];
+  let kinds = kindsOf(list).map(([k, v]) => [k, v.thirdParty?.cardmarket || all]).filter(([, p]) => p);
+  if (!kinds.length && list.length) kinds = list.filter((v) => v.thirdParty?.cardmarket).slice(0, 1).map((v) => [v.type === 'reverse' ? 'r' : v.type === 'holo' ? 'h' : 'n', v.thirdParty.cardmarket]);
+  if (!kinds.length && all) kinds = [['n', all], ['r', all], ['h', all]];
+  if (kinds.length) products[id] = kinds;
+}
+
+// Welche Sets ein Logo haben, steht nur in der Schnittstelle von TCGdex
+async function logos() {
+  const found = {};
+  for (const lang of ['en', 'de']) for (const s of await (await fetch(`https://api.tcgdex.net/v2/${lang}/sets`)).json()) if (s.logo) found[s.id] = new URL(s.logo).pathname.slice(1);
+  return found;
+}
+const logo = await logos();
+
 const rarities = [];
 const series = [];
 const sets = [];
@@ -105,13 +126,14 @@ for (const serieFile of tsFiles(path.join(tcgdex, 'data'))) {
     const cardDir = path.join(dir, setFile.slice(0, -3));
     const cards = tsFiles(cardDir).map((f) => ({ ...readObject(path.join(cardDir, f)), id: f.slice(0, -3) }))
       .sort((a, b) => natural(a.id, b.id))
-      .map((c) => ({ id: c.id, de: pick(c.name), en: c.name?.en || pick(c.name), r: c.rarity || 'None', v: variantMask(c.variants || set.variants) }));
+      .map((c) => ({ id: c.id, de: pick(c.name), en: c.name?.en || pick(c.name), r: c.rarity || 'None', v: variantMask(c.variants || set.variants), variants: c.variants, thirdParty: c.thirdParty }));
     if (!cards.length) continue;
     total += cards.length;
+    for (const c of cards) market(c, `${set.id}-${c.id}`);
     const date = typeof set.releaseDate === 'string' ? set.releaseDate : pick(set.releaseDate) || '';
     mine.push({
       id: set.id, name: SET_NAMES[set.id] || pick(set.name), en: set.name.en, code: set.abbreviations?.official || '', date,
-      total: set.cardCount?.official || cards.length, serie: serie.id, alt: altImages(set, cards),
+      total: set.cardCount?.official || cards.length, serie: serie.id, alt: altImages(set, cards), logo: logo[set.id] || 0,
       // [Nummer, deutscher Name, englischer Name oder 0 wenn gleich, Seltenheit, Varianten]
       cards: cards.map((c) => {
         let r = rarities.indexOf(c.r);
@@ -123,7 +145,8 @@ for (const serieFile of tsFiles(path.join(tcgdex, 'data'))) {
   for (const { list, ...set } of EXTRA.filter((s) => s.serie === serie.id)) {
     if (mine.some((s) => s.code === set.code)) throw new Error(`${set.code} steht jetzt in den Quelldaten, bitte EXTRA anpassen`);
     if (!rarities.includes('Promo')) rarities.push('Promo');
-    mine.push({ ...set, cards: list.map(([de, en, v], i) => [String(i + 1).padStart(3, '0'), de, de === en ? 0 : en, rarities.indexOf('Promo'), v]) });
+    mine.push({ ...set, reprint: list.map((x) => x[4]), cards: list.map(([de, en, v], i) => [String(i + 1).padStart(3, '0'), de, de === en ? 0 : en, rarities.indexOf('Promo'), v]) });
+    list.forEach((x, i) => { products[`${set.id}-${String(i + 1).padStart(3, '0')}`] = [[x[2] === holo ? 'h' : 'n', x[3]]]; });
     total += list.length;
   }
   mine.sort((a, b) => b.date.localeCompare(a.date));
@@ -131,4 +154,5 @@ for (const serieFile of tsFiles(path.join(tcgdex, 'data'))) {
 }
 series.sort((a, b) => b.date.localeCompare(a.date));
 fs.writeFileSync(out, JSON.stringify({ built: new Date().toISOString().slice(0, 10), rarities, series: series.map(({ id, name }) => ({ id, name })), sets }));
+fs.writeFileSync(new URL('products.json', import.meta.url), JSON.stringify(products));
 console.log(`${total} Karten, ${sets.length} Sets, ${(fs.statSync(out).size / 1e6).toFixed(2)} MB`);
