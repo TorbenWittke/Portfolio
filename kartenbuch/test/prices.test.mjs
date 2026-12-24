@@ -11,7 +11,6 @@ const get = (id) => catalog.byId.get(id);
 
 test('Preisliste passt zum Katalog', () => {
   assert.equal(file.p.length, catalog.cards.length);
-  assert.equal(file.i.length, catalog.cards.length);
   assert.ok(file.p.filter(Boolean).length > 20000);
 });
 test('Ausreisser im Trend verfaelschen den Preis nicht', () => {
@@ -47,4 +46,7 @@ test('Auffrischen holt neue Preise, auch wenn einzelne fehlen', async () => {
   assert.equal(await p.refresh([get('sv03.5-006'), get('sv03.5-001')]), 1);
   globalThis.fetch = real;
   assert.equal(p.of(get('sv03.5-006'), 4), 800);
+});
+test('Cardmarket-Link fuehrt ohne Anmeldung zur Suche', () => {
+  assert.equal(new Prices(file).link(get('sv03.5-006')), 'https://www.cardmarket.com/de/Pokemon/Products/Search?searchString=Charizard%20ex');
 });

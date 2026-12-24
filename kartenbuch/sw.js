@@ -1,5 +1,5 @@
 // Haelt App, Katalog und Texterkennung offline bereit und merkt sich geladene Kartenbilder.
-const VERSION = 'v3'; // bei jeder Aenderung an den Dateien erhoehen
+const VERSION = 'v4'; // bei jeder Aenderung an den Dateien erhoehen
 const APP = `app-${VERSION}`;
 const IMAGES = 'kartenbilder';
 const FILES = [

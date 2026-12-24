@@ -384,7 +384,7 @@ function showCard(card, scan) {
   sheet.onclose = null;
   sheet.innerHTML = `<div class="card-top"></div>
     <h2 tabindex="-1" autofocus>${esc(card.de)}</h2><p class="meta">${esc(card.set.name)} ${setCode(card.set)} ${esc(label(card))}${info ? `<br>${esc(info)}` : ''}</p>
-    <a class="price" href="${prices.link(card)}" target="_blank" rel="noopener"><span>Marktwert</span><strong></strong><small>Bei Cardmarket ansehen</small></a>
+    <a class="price" href="${prices.link(card)}" target="_blank" rel="noopener"><span>Marktwert</span><strong></strong><small>Bei Cardmarket suchen</small></a>
     <div class="variants"></div><div class="actions"></div>`;
   sheet.querySelector('.card-top').append(holo(cardImage(card, true), card));
   let shownVariant;

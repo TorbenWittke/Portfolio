@@ -47,7 +47,6 @@ const fromApi = (card) => {
 export class Prices {
   constructor(file, live = {}) {
     this.base = file?.p || [];
-    this.ids = file?.i || [];
     this.date = file?.date || '';
     this.live = live; // Karten-ID -> { t, at }
   }
@@ -70,10 +69,8 @@ export class Prices {
     return (variant && t[SLOT[variant]]) || t[0] || t[2] || t[1] || t[3] || 0;
   }
 
-  link(card) {
-    const id = this.ids[card.index];
-    return id ? `https://www.cardmarket.com/de/Pokemon/Products?idProduct=${id}` : `https://www.cardmarket.com/de/Pokemon/Products/Search?searchString=${encodeURIComponent(card.de)}`;
-  }
+  // Oeffentliche Suche: Links mit idProduct verlangen bei Cardmarket eine Anmeldung
+  link(card) { return `https://www.cardmarket.com/de/Pokemon/Products/Search?searchString=${encodeURIComponent(card.en)}`; }
 
   stale(card) { return Math.max(this.live[card.id]?.at || 0, Date.parse(this.date || 0)) < Date.now() - DAY; }
 

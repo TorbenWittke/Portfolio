@@ -11,7 +11,7 @@ const guide = read(process.argv[2]);
 if (guide.version !== 1) throw new Error(`Unbekanntes Format: ${guide.version}`);
 const byId = new Map(guide.priceGuides.map((g) => [g.idProduct, g]));
 const products = read(new URL('tools/products.json', root));
-const p = []; const i = [];
+const p = [];
 let known = 0;
 for (const set of read(new URL('data/cards.json', root)).sets) for (const [num] of set.cards) {
   const kinds = products[`${set.id}-${num}`] || [];
@@ -19,7 +19,6 @@ for (const set of read(new URL('data/cards.json', root)).sets) for (const [num] 
   if (t.some(Boolean)) known++;
   while (t.length && !t.at(-1)) t.pop();
   p.push(t.length ? t : 0);
-  i.push(kinds[0]?.[1] || 0);
 }
-fs.writeFileSync(new URL('data/prices.json', root), JSON.stringify({ date: new Date(guide.createdAt).toISOString(), p, i }));
+fs.writeFileSync(new URL('data/prices.json', root), JSON.stringify({ date: new Date(guide.createdAt).toISOString(), p }));
 console.log(`${known} von ${p.length} Karten mit Preis, Stand ${guide.createdAt}`);
