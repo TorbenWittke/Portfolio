@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { buildCatalog } from '../js/match.js';
-import { Prices, kindsOf, table } from '../js/prices.js';
+import { Prices, daily, kindsOf, table } from '../js/prices.js';
 
 const read = (f) => JSON.parse(fs.readFileSync(new URL(`../data/${f}`, import.meta.url), 'utf8'));
 const file = read('prices.json');
@@ -49,4 +49,17 @@ test('Auffrischen holt neue Preise, auch wenn einzelne fehlen', async () => {
 });
 test('Cardmarket-Link fuehrt ohne Anmeldung zur Suche', () => {
   assert.equal(new Prices(file).link(get('sv03.5-006')), 'https://www.cardmarket.com/de/Pokemon/Products/Search?searchString=Charizard%20ex');
+});
+test('Tagespreise nur, wenn sie neuer sind und zum Katalog passen', async () => {
+  const real = globalThis.fetch;
+  const old = '2020-01-01T00:00:00Z';
+  const give = (x) => { globalThis.fetch = async () => ({ ok: true, json: async () => x }); };
+  give(file); assert.equal(await daily(old, catalog), file);
+  give({ ...file, catalog: '1999-01-01' }); assert.equal(await daily(old, catalog), null);
+  give({ ...file, p: file.p.slice(1) }); assert.equal(await daily(old, catalog), null);
+  give({ ...file, date: '2019-01-01T00:00:00Z' }); assert.equal(await daily(old, catalog), null);
+  globalThis.fetch = async () => ({ ok: false }); assert.equal(await daily(old, catalog), null);
+  globalThis.fetch = async () => { throw new Error('nicht noetig'); };
+  assert.equal(await daily(new Date().toISOString(), catalog), null);
+  globalThis.fetch = real;
 });

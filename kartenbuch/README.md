@@ -51,7 +51,7 @@ Danach in `sw.js` die `VERSION` erhöhen, damit installierte Apps die neuen Date
 
 ## Preise
 
-Grundlage ist die öffentliche Preisliste von Cardmarket als Momentaufnahme in `data/prices.json`. Eigene und gewünschte Karten frischt die App höchstens einmal am Tag über TCGdex auf (120 Karten je Durchgang), jede andere Karte beim Öffnen. Angezeigt wird der mittlere Wert aus Trend, 7-Tage- und 30-Tage-Schnitt. Neue Momentaufnahme bauen:
+Grundlage ist die öffentliche Preisliste von Cardmarket als Momentaufnahme in `data/prices.json`. `.github/workflows/preise.yml` baut sie jeden Morgen neu und legt sie im Zweig `preise` ab, von dort holt die App sie beim Start. Fehlen die Tagespreise, frischt die App eigene und gewünschte Karten höchstens einmal am Tag über TCGdex auf (120 Karten je Durchgang), jede andere Karte beim Öffnen. Angezeigt wird der mittlere Wert aus Trend, 7-Tage- und 30-Tage-Schnitt. Neue Momentaufnahme bauen:
 
 ```sh
 curl -o /tmp/price_guide.json https://downloads.s3.cardmarket.com/productCatalog/priceGuide/price_guide_6.json
@@ -62,7 +62,7 @@ Nach jedem `build-data.mjs` muss auch `build-prices.mjs` laufen, danach in `sw.j
 
 ## Grenzen
 
-- Preise sind Richtwerte über alle Sprachen und Zustände, kein Ankaufspreis. Karten aus M26 werden nur mit einer neuen Momentaufnahme aktualisiert.
+- Preise sind Richtwerte über alle Sprachen und Zustände, kein Ankaufspreis.
 - Enthalten sind internationale Karten (deutsch und englisch), keine japanischen Sets und nicht Pokémon TCG Pocket.
 - Ob eine Karte Normal, Reverse Holo oder 1. Edition ist, erkennt die Kamera nicht. Das wählst du beim Ablegen.
 

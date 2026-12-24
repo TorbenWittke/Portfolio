@@ -1,6 +1,6 @@
 import { buildCatalog, search } from './match.js';
 import * as store from './store.js';
-import { Prices } from './prices.js';
+import { Prices, daily, fits } from './prices.js';
 import { flipBook } from './flip.js';
 import { fair, pack, unpack } from './swap.js';
 import { valueChart } from './chart.js';
@@ -881,8 +881,16 @@ try {
   const [data] = await Promise.all([fetch('data/cards.json').then((r) => { if (!r.ok) throw new Error(`Katalog: ${r.status}`); return r.json(); }), store.open()]);
   catalog = buildCatalog(data);
   looksFile.then((b) => { if (b?.byteLength === catalog.cards.length * SIZE) { looks = new Looks(b); if (scanner) scanner.looks = looks; } });
-  const [file, live] = await Promise.all([priceFile, store.getMeta('live')]);
-  prices = new Prices(file?.p.length === catalog.cards.length ? file : null, live);
+  const [file, live, stored] = await Promise.all([priceFile, store.getMeta('live'), store.getMeta('preise')]);
+  const newest = [file, stored].filter((f) => fits(f, catalog)).sort((a, b) => b.date.localeCompare(a.date))[0];
+  prices = new Prices(newest, live);
+  daily(prices.date, catalog).then(async (fresh) => {
+    if (!fresh) return;
+    prices = new Prices(fresh, prices.live);
+    await store.setMeta('preise', fresh);
+    await remember();
+    if (!sheet.open && !location.hash.startsWith('#/tausch')) refresh();
+  }).catch(console.warn);
   remember().catch(console.warn);
   window.addEventListener('hashchange', route);
   if (!location.hash) history.replaceState(null, '', '#/buch');

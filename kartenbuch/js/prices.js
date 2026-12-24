@@ -37,6 +37,21 @@ export function kindsOf(variants) {
 }
 
 const DAY = 86400000;
+// Taeglich von .github/workflows/preise.yml erneuert
+const DAILY = 'https://raw.githubusercontent.com/TorbenWittke/Portfolio/preise/prices.json';
+
+// Passt eine Preisdatei zum Katalog? Sonst stuenden Preise bei falschen Karten.
+export const fits = (file, catalog) => Array.isArray(file?.p) && file.p.length === catalog.cards.length && file.catalog === catalog.built && Date.parse(file.date) > 0;
+
+// Neuere Tagespreise holen, sonst null
+export async function daily(date, catalog) {
+  if (Date.now() - Date.parse(date || 0) < 1.1 * DAY) return null;
+  const r = await fetch(DAILY, { signal: AbortSignal.timeout?.(30000) });
+  if (!r.ok) return null;
+  const file = await r.json();
+  return fits(file, catalog) && Date.parse(file.date) > Date.parse(date || 0) ? file : null;
+}
+
 const fromApi = (card) => {
   const own = kindsOf(card.variants_detailed || []).filter(([, v]) => v.pricing?.cardmarket).map(([k, v]) => [k, v.pricing.cardmarket]);
   if (own.some(([, g]) => g.idProduct)) return table(own);

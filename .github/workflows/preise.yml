@@ -1,0 +1,33 @@
+# Erneuert taeglich die Preisliste des Kartenbuchs.
+# Ergebnis: Zweig "preise" mit genau einem Commit, damit das Repository nicht waechst.
+# Zeitplaene laufen bei GitHub nur aus dem Standardzweig (main).
+name: Kartenpreise
+on:
+  schedule:
+    - cron: '23 4 * * *' # Cardmarket veroeffentlicht gegen 2 Uhr
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: kartenpreise
+jobs:
+  preise:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: claude/hopeful-mayer-4ekz5k # Zweig, aus dem die App veroeffentlicht wird
+      - name: Preisliste bauen
+        run: |
+          curl -fsS --retry 5 --retry-all-errors -o "$RUNNER_TEMP/guide.json" https://downloads.s3.cardmarket.com/productCatalog/priceGuide/price_guide_6.json
+          node kartenbuch/tools/build-prices.mjs "$RUNNER_TEMP/guide.json" "$RUNNER_TEMP/prices.json"
+      - name: Im Zweig "preise" ablegen
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -q --orphan preise-neu
+          git rm -rfq --cached .
+          cp "$RUNNER_TEMP/prices.json" prices.json
+          git add -f prices.json
+          git commit -qm "Preise vom $(date -u +%F)"
+          git push -qf origin HEAD:preise
