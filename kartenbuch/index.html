@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kartenbuch</title>
+<meta name="description" content="Pokémon-Karten scannen und als Sammelordner auf dem eigenen Handy führen.">
+<meta name="theme-color" content="#2446b8">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Kartenbuch">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="js/app.js"></script>
+</head>
+<body>
+<main id="view"><p class="note">Kartenbuch wird geöffnet …</p></main>
+<nav class="tabs" aria-label="Hauptmenü">
+  <a href="#/buch"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h13v18H6zM6 3H4v18h2M9.5 7.5h6M9.5 11h6"/></svg>Buch</a>
+  <a href="#/scan" class="scan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V4h4M17 4h4v4M21 16v4h-4M7 20H3v-4M8 7h8v10H8z"/></svg>Scannen</a>
+  <a href="#/suche"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>Suche</a>
+</nav>
+<dialog id="sheet" aria-label="Karte"></dialog>
+<div id="toast" role="status"></div>
+</body>
+</html>
