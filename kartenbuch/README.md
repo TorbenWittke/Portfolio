@@ -13,7 +13,7 @@ Pokémon-Karten mit der Handykamera scannen, in einem virtuellen Sammelordner ab
 - **Suche:** Deutscher oder englischer Name, Setname oder Nummer.
 - **Sicherung:** Sammlung samt eigener Scans als Datei speichern und wieder laden. Die App erinnert daran.
 
-Die Sammlung liegt nur im Speicher des Handys. Es gibt kein Konto und keinen Server. Ins Internet geht die App nur, um Kartenbilder und aktuelle Preise zu laden. Übertragen wird dabei nur die Kartennummer. Einmal geladene Bilder bleiben offline verfügbar.
+Die Sammlung liegt nur im Speicher des Handys, solange du die Freunde-Funktion nicht einschaltest (siehe unten). Ohne sie gibt es kein Konto und keinen Server. Ins Internet geht die App nur, um Kartenbilder und aktuelle Preise zu laden. Übertragen wird dabei nur die Kartennummer. Einmal geladene Bilder bleiben offline verfügbar.
 
 ## Aufs Handy bringen
 
