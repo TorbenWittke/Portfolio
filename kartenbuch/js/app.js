@@ -120,7 +120,7 @@ function holo(box, card) {
 
 // Rotes Geraetegehaeuse mit Linse; der Inhalt steht auf dem Bildschirm darunter
 const dex = (title, screen) => `<header class="dex"><div class="shell"><span class="lens" aria-hidden="true"></span><span class="leds" aria-hidden="true"><i></i><i></i><i></i></span><h1>${title}</h1>
-  <button class="gear" type="button" aria-label="Sicherung und Einstellungen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button></div>
+  <button class="gear tell-app" type="button" aria-label="App mit Freunden teilen"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="m8.2 10.8 7.6-4.5M8.2 13.2l7.6 4.5"/></svg></button><button class="gear set-app" type="button" aria-label="Sicherung und Einstellungen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button></div>
   <div class="screen">${screen}</div></header>`;
 
 // ---------- Buch ----------
@@ -170,7 +170,7 @@ function showBook() {
     fill();
     d.ontoggle = () => { openSeries[d.open ? 'add' : 'delete'](d.dataset.serie); fill(); };
   }
-  view.querySelector('.gear').onclick = showSettings;
+  view.querySelector('.set-app').onclick = showSettings;
   refresh = showBook;
   const note = view.querySelector('.remind');
   remindBackup().then((on) => { note.hidden = !on; }).catch(console.warn);
@@ -215,7 +215,7 @@ function showValue() {
       <ul class="rows"></ul><button type="button" class="btn quiet more">Mehr anzeigen</button>
       <button type="button" class="btn quiet csv">Als Tabelle speichern</button>
       <p class="fine">Marktwerte von Cardmarket, Stand ${stand ? new Date(stand).toLocaleDateString('de-DE') : 'unbekannt'}. Mittelwert aus Trend, 7 und 30 Tagen über alle Sprachen und Zustände. Bespielte Karten bringen weniger, bewertete oft mehr.${items.some((i) => i.each && !prices.exact(i.card, i.v)) ? ' „ca.“ heißt: Für diese Ausführung gibt es keinen eigenen Preis, es gilt der übliche Kartenpreis.' : ''}${without ? ` ${without === 1 ? '1 Eintrag hat' : `${without} Einträge haben`} noch keinen Preis und ${without === 1 ? 'zählt' : 'zählen'} nicht mit.` : ''}</p></div>` : ''}`;
-  view.querySelector('.gear').onclick = showSettings;
+  view.querySelector('.set-app').onclick = showSettings;
   refresh = showValue;
   if (!items.length) return;
   const order = { wert: (a, b) => b.n * b.each - a.n * a.each, name: (a, b) => a.card.de.localeCompare(b.card.de, 'de'), set: (a, b) => b.card.set.date.localeCompare(a.card.set.date) || a.card.index - b.card.index, neu: (a, b) => store.owned.get(b.card.id).at - store.owned.get(a.card.id).at };
@@ -261,7 +261,7 @@ function showLists() {
     <div class="filter" role="group" aria-label="Liste wählen"><button type="button" data-mode="wunsch" aria-pressed="${wish}">Wunschliste (${wishes.length})</button><button type="button" data-mode="doppelt" aria-pressed="${!wish}">Doppelte (${doubles.reduce((x, d) => x + d.n, 0)})</button></div>
     <section class="partner"><h2>Tauschen ohne Freunde-Konto</h2><p>Schick einfach einen Tausch-Link. Dein Gegenüber sieht sofort, welche Karten ihr tauschen könnt.</p><button type="button" class="btn link" ${store.owned.size ? '' : 'disabled'}>Tausch-Link schicken</button></section>
     <div class="page">${any ? '<button type="button" class="btn quiet share">Liste teilen</button><ul class="rows"></ul>' : `<p class="note">${wish ? 'Noch keine Wünsche. Öffne eine Karte, die dir fehlt, und tippe auf „Wünschen“.' : 'Keine Doppelten. Ab der zweiten gleichen Karte steht sie hier zum Tauschen.'}</p>`}</div>`;
-  view.querySelector('.gear').onclick = showSettings;
+  view.querySelector('.set-app').onclick = showSettings;
   view.querySelectorAll('[data-mode]').forEach((b) => { b.onclick = () => { listMode = b.dataset.mode; showLists(); }; });
   view.querySelector('.link').onclick = guard(async () => {
     const link = `${location.origin}${location.pathname}#/tausch/${await pack(store.owned, store.wishes)}`;
@@ -283,7 +283,7 @@ async function showSwap(data) {
   let you;
   try { you = await unpack(data, (id) => catalog.byId.has(id)); } catch (e) {
     view.innerHTML = `${dex('Tauschen', `<p>${esc(e.message)}</p><a class="btn" href="#/listen">Zu den Listen</a>`)}`;
-    view.querySelector('.gear').onclick = showSettings;
+    view.querySelector('.set-app').onclick = showSettings;
     return;
   }
   if (location.hash === here) swapView(you);
@@ -314,7 +314,7 @@ function swapView(you, friend) {
       ${side('give', singles ? 'Deine Karten' : 'Deine Doppelten', giveNew, giveMore, friend ? [`Fehlt ${who}`, `Hat ${who} schon`] : ['Fehlt deinem Gegenüber', 'Hat dein Gegenüber schon'], store.owned.size ? 'Du hast gerade keine Karte doppelt. Ab der zweiten gleichen Karte kannst du sie hier anbieten.' : friend ? 'Dein Buch ist noch leer. Scanne zuerst deine eigenen Karten.' : 'Scanne zuerst deine eigenen Karten. Öffne danach diesen Link noch einmal, dann siehst du, was du anbieten kannst.')}
       <p class="fine" ${friend ? 'hidden' : ''}>${you.at ? `Der Link zeigt den Stand vom ${new Date(you.at).toLocaleString('de-DE', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })} Uhr. ` : ''}Kommen neue Karten dazu, muss dein Gegenüber einen neuen Link schicken.</p>
       <div class="actions" id="deal" hidden><button type="button" class="btn quiet" id="send">${friend ? 'Anfrage schicken' : 'Vorschlag schicken'}</button><button type="button" class="btn quiet" id="book" ${friend ? 'hidden' : ''}>Tausch ist erledigt</button></div></div>`;
-  view.querySelector('.gear').onclick = showSettings;
+  view.querySelector('.set-app').onclick = showSettings;
   refresh = () => {};
   const update = () => {
     const a = total(chosen(give)); const b = total(chosen(get));
@@ -426,7 +426,7 @@ function showFriends(code = '') {
     view.innerHTML = `${dex('Freunde', '<p>Seht gegenseitig eure Karten und fragt Tausche direkt in der App an.</p>')}
       <div class="page"><form class="field"><label for="nick">Dein Spitzname</label><input id="nick" type="text" maxlength="20" autocomplete="off" required minlength="2"><button class="btn">Freunde einschalten</button></form>
         <p class="fine">Du brauchst keine E-Mail und kein Passwort. Damit deine Freunde deine Karten sehen, werden Spitzname, Kartenliste, Wunschliste und Tauschanfragen auf einem Server in Frankfurt gespeichert (Anbieter: Supabase). Nur bestätigte Freunde sehen deine Karten. Deine Fotos bleiben auf dem Handy. Nimm am besten nicht deinen echten Namen. In den Einstellungen kannst du alles wieder löschen.</p></div>`;
-    view.querySelector('.gear').onclick = showSettings;
+    view.querySelector('.set-app').onclick = showSettings;
     const form = view.querySelector('form');
     form.onsubmit = (e) => { e.preventDefault(); guard(async () => {
       const b = form.querySelector('button');
@@ -437,7 +437,7 @@ function showFriends(code = '') {
   }
   if (!me) {
     view.innerHTML = `${dex('Freunde', '<p>Deine Freunde werden geladen …</p><button type="button" class="btn quiet">Noch einmal versuchen</button>')}`;
-    view.querySelector('.gear').onclick = showSettings;
+    view.querySelector('.set-app').onclick = showSettings;
     view.querySelector('.screen .btn').onclick = guard(() => pals.sync());
     return;
   }
@@ -453,7 +453,7 @@ function showFriends(code = '') {
       ${open.length ? '<h2>Tauschanfragen</h2><ul class="rows" id="open"></ul>' : ''}
       <h2>Deine Freunde</h2>${friends.length || out.length ? '<ul class="pals" id="friends"></ul>' : '<p class="note">Noch keine. Verschicke deinen Code oder gib den Code von deinem Freund ein.</p>'}
       ${past.length ? '<h2>Letzte Tausche</h2><ul class="rows" id="past"></ul>' : ''}</div>`;
-  view.querySelector('.gear').onclick = showSettings;
+  view.querySelector('.set-app').onclick = showSettings;
   view.querySelector('#tell').onclick = guard(() => shareText(`Lass uns im Kartenbuch Freunde werden! Mein Freundescode: ${me.code}\n${location.origin}${location.pathname}#/freunde/${me.code}`, 'Freundescode kopiert'));
   const form = view.querySelector('form');
   form.onsubmit = (e) => { e.preventDefault(); guard(async () => {
@@ -554,7 +554,7 @@ function showOffer(id) {
       ${open ? (t.mine ? `<p class="fine">${esc(t.name)} muss noch antworten.</p><div class="actions"><button type="button" class="btn quiet" id="no">Anfrage zurückziehen</button></div>`
         : '<p class="fine">Nimm an, wenn ihr die Karten wirklich tauscht. Die App trägt den Tausch dann in beide Bücher ein.</p><div class="actions"><button type="button" class="btn" id="yes">Annehmen</button><button type="button" class="btn quiet" id="no">Ablehnen</button></div>') : ''}
       <a class="btn quiet wide-btn" href="#/freunde">Zurück zu den Freunden</a></div>`;
-  view.querySelector('.gear').onclick = showSettings;
+  view.querySelector('.set-app').onclick = showSettings;
   for (const [side, list] of [['#get', t.get], ['#give', t.give]]) {
     const items = itemsOf(list);
     view.querySelector(side).append(...items.map((x) => rowFor(x.card, { note: `${x.card.set.name} ${label(x.card)}, ${VARIANTS[x.v]}`, side: price(x.each), sub: x.n > 1 ? `${x.n}×` : !open || side === '#give' ? '' : store.countOf(x.card.id, x.v) ? 'hast du schon' : 'neu für dich' })));
@@ -696,6 +696,13 @@ async function shareText(text, done = 'Fehlliste kopiert') {
   await navigator.clipboard.writeText(text);
   toast(done);
 }
+
+// Verschickt die App selbst. Mit Freunde-Konto steht der eigene Code gleich dabei.
+const shareApp = guard(() => {
+  const code = pals.state?.code;
+  return shareText(`Schau mal, mit dieser App kannst du deine Pokémon-Karten scannen, sammeln und mit mir tauschen:\n${location.origin}${location.pathname}\n\nÖffne den Link am Handy und wähle im Browser-Menü „Zum Startbildschirm hinzufügen“.${code ? `\n\nMein Freundescode: ${code}\nEingeben unter „Listen“, dann „Freunde“.` : ''}`, 'Link zur App kopiert');
+});
+view.addEventListener('click', (e) => { if (e.target.closest('.tell-app')) shareApp(); });
 
 // ---------- Suche ----------
 let lastQuery = '';
@@ -1093,6 +1100,7 @@ function showSettings() {
   sheet.onclose = null;
   sheet.classList.remove('scanned');
   sheet.innerHTML = `<h2>Sicherung und Einstellungen</h2>
+    <div class="actions"><button type="button" class="btn quiet" id="app">App mit Freunden teilen</button></div>
     <p>${pals.active() ? 'Deine Fotos liegen nur auf diesem Handy, die Kartenliste sehen auch deine Freunde.' : 'Deine Sammlung liegt nur auf diesem Handy.'} Sichere sie ab und zu als Datei, damit sie ein neues Handy oder gelöschte Browserdaten übersteht.${pals.active() ? ' In der Sicherung steckt auch dein Freunde-Konto, gib sie deshalb nicht weiter.' : ''}</p>
     <div class="actions"><button type="button" class="btn" id="save">Sicherung speichern</button>
     <label class="btn quiet">Sicherung laden<input type="file" accept="application/json,.json" id="load"></label></div>
@@ -1121,6 +1129,7 @@ function showSettings() {
       sheet.close(); refresh(); toast('Freunde-Konto gelöscht');
     });
   }
+  sheet.querySelector('#app').onclick = shareApp;
   sheet.querySelector('#save').onclick = guard(saveBackup);
   sheet.querySelector('#load').onchange = guard(async (e) => {
     const file = e.target.files[0];

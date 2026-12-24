@@ -46,7 +46,8 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
 .leds i:nth-child(2) { background: var(--energie); }
 .leds i:nth-child(3) { background: #46e08a; }
 .dex h1 { font-size: 29px; flex: 1; padding-top: 20px; }
-.gear { width: 48px; height: 48px; display: grid; place-items: center; }
+.gear { flex: none; width: 48px; height: 48px; display: grid; place-items: center; }
+.tell-app { margin-right: -12px; }
 .gear:focus-visible { outline-color: #fff; }
 .screen { margin: 14px 16px 0; padding: 16px 18px; background: linear-gradient(160deg, var(--glas-hell), var(--glas) 60%); border: 1px solid var(--linie); border-radius: 4px 18px 4px 18px; }
 .screen .btn { margin-top: 14px; }
@@ -338,3 +339,6 @@ a.row { text-decoration: none; color: inherit; }
 .page.tight { padding-top: 0; padding-bottom: 0; }
 .danger { color: #ff9aa8; }
 .page > .danger, .wide-btn { width: 100%; margin-top: 20px; }
+
+@media (max-width: 380px) { .dex h1 { font-size: 22px; } .shell { gap: 6px; padding-right: 8px; } .leds { left: 92px; } }
+@media (max-width: 340px) { .dex h1 { font-size: 20px; } }
