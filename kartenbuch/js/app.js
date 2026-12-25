@@ -1189,11 +1189,13 @@ try {
   window.addEventListener('hashchange', route);
   if (!location.hash) history.replaceState(null, '', '#/buch');
   route();
+  document.body.dataset.ready = '1'; // js/start.js gibt die App frei
   await pals.start(palsChanged);
   badge();
   if (/^#\/(freund|anfrage|tauschen|listen)/.test(location.hash)) route(); // das Konto war beim ersten Zeichnen noch nicht geladen
 } catch (e) {
   console.error(e);
+  document.body.dataset.ready = '1';
   view.innerHTML = '<p class="note">Holonox lässt sich nicht öffnen. Falls du im privaten Modus bist, öffne die App in einem normalen Fenster. Sonst prüfe die Verbindung und lade neu.</p>';
 }
 if ('serviceWorker' in navigator) {

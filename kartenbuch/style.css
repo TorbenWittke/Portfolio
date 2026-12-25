@@ -288,6 +288,9 @@ dialog h2 + p { margin-top: 5px; }
 .select { padding-left: 8px; padding-right: 8px; }
 .select[aria-pressed=true] { background: #35e6ff1f; box-shadow: inset 4px 0 0 var(--holo); }
 
+/* Startanimation */
+#start { position: fixed; inset: 0; z-index: 9; width: 100%; height: 100%; touch-action: none; }
+
 /* Leiste mit Scan-Auge */
 .tabs { position: fixed; inset: auto 0 0; z-index: 2; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); background: #130a33; border-top: 1px solid var(--linie); padding: 6px max(4px, 50% - 280px) calc(6px + env(safe-area-inset-bottom)); }
 .tabs a { position: relative; height: 57px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 3px; padding-bottom: 5px; font: 600 14px/1.1 var(--technik); text-decoration: none; color: var(--leise); }
