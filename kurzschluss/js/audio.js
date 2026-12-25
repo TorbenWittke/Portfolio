@@ -1,0 +1,31 @@
+// KURZSCHLUSS – Maschinen-Techno und Einschläge, komplett live erzeugt
+{
+  const U = KS.U = { music: .5, sfx: .75, heat: 0, sect: 0, on: false }; let ac, mus, sfx, duck, rev, noise, next = 0, st = 0; const hz = m => 440 * 2 ** ((m - 69) / 12), ROOT = [33, 36, 31, 29, 34, 38, 28, 33];
+  const env = (g, t, a, v, d) => { g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + a); g.gain.exponentialRampToValueAtTime(.0006, t + a + d); };
+  const osc = (out, type, f, t, d, v, o = {}) => { const s = ac.createOscillator(), g = ac.createGain(), l = ac.createBiquadFilter(); s.type = type; s.frequency.setValueAtTime(f, t); if (o.to) s.frequency.exponentialRampToValueAtTime(o.to, t + (o.dt || d)); s.detune.value = o.det || 0; l.type = 'lowpass'; l.frequency.setValueAtTime(o.lp || 14000, t); if (o.lt) l.frequency.exponentialRampToValueAtTime(o.lt, t + d); l.Q.value = o.q || .7; env(g, t, o.a || .004, v, d); s.connect(l).connect(g).connect(out); s.start(t); s.stop(t + d + (o.a || 0) + .05); };
+  const nz = (out, t, d, v, f, type = 'bandpass', to = 0, q = .8) => { const s = ac.createBufferSource(), g = ac.createGain(), l = ac.createBiquadFilter(); s.buffer = noise; s.loop = true; l.type = type; l.frequency.setValueAtTime(f, t); if (to) l.frequency.exponentialRampToValueAtTime(to, t + d); l.Q.value = q; env(g, t, .003, v, d); s.connect(l).connect(g).connect(out); s.start(t, Math.random()); s.stop(t + d + .1); };
+  const tick = () => {
+    if (ac.state !== 'running' || !U.on) return; const q = 60 / 124 / 4, r = ROOT[U.sect % 8], h = U.heat; if (next < ac.currentTime) next = ac.currentTime + .05;
+    while (next < ac.currentTime + .3) {
+      const b = st % 16, bar = st >> 4, t = next, ch = [0, 0, -4, -2][(bar >> 1) % 4];
+      if (b % 4 === 0 && h > .15) { osc(mus, 'sine', 140, t, .28, .85, { to: 42, dt: .09 }); duck.gain.cancelScheduledValues(t); duck.gain.setValueAtTime(.35, t); duck.gain.linearRampToValueAtTime(1, t + q * 3); }
+      if ([0, 3, 6, 10, 12, 14].includes(b) && (h > .1 || b === 0)) osc(duck, 'sawtooth', hz(r + ch + (b === 14 ? 12 : 0)), t, q * 1.7, .3, { lp: 260 + h * 1300, lt: 90, q: 7 });
+      if (b % 4 === 2 && h > .3) nz(mus, t, .05, .1, 9000, 'highpass'); if (b % 8 === 4 && h > .45) { nz(mus, t, .16, .22, 1900); nz(rev, t, .1, .1, 2400); }
+      if (h > .5 && [2, 5, 7, 11, 13].includes(b)) osc(rev, 'square', hz(r + 36 + ch + [0, 7, 3, 10, 12][(st * 7) % 5]), t, .09, .035, { lp: 2600 });
+      if (b === 0 && bar % 2 === 0) [0, 7, 15].forEach((n, i) => osc(duck, 'sawtooth', hz(r + 24 + ch + n), t, q * 30, .045, { a: q * 8, lp: 300 + h * 900, det: i * 7 - 7 }));
+      st++; next += q;
+    }
+  };
+  U.start = () => { if (ac) { if (ac.state === 'suspended' && !document.hidden) ac.resume(); return; } try { ac = new (window.AudioContext || webkitAudioContext)(); } catch { return; }
+    const c = ac.createDynamicsCompressor(); c.threshold.value = -14; c.ratio.value = 5; c.connect(ac.destination); noise = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate); { const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+    mus = ac.createGain(); sfx = ac.createGain(); duck = ac.createGain(); duck.connect(mus); mus.connect(c); sfx.connect(c); rev = ac.createGain(); const cv = ac.createConvolver(), ir = ac.createBuffer(2, ac.sampleRate * 2.4, ac.sampleRate); for (let k = 0; k < 2; k++) { const d = ir.getChannelData(k); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 3.2); } cv.buffer = ir; const w = ac.createGain(); w.gain.value = .5; rev.connect(cv).connect(w).connect(sfx); rev.connect(sfx); U.apply(); U.on = true; setInterval(tick, 90); };
+  U.apply = () => { if (ac) { mus.gain.value = U.music * .6; sfx.gain.value = U.sfx; } };
+  const F = {
+    pick: t => { osc(sfx, 'triangle', 900, t, .05, .16, { to: 1500 }); nz(sfx, t, .03, .1, 5000); }, drop: t => osc(sfx, 'triangle', 700, t, .06, .14, { to: 380 }), deal: t => nz(sfx, t, .09, .16, 2400, 'bandpass', 700), go: t => { nz(rev, t, .35, .25, 500, 'bandpass', 4000); osc(sfx, 'sawtooth', 60, t, .3, .2, { to: 180, lp: 900 }); },
+    card: (t, i) => { const f = hz(52 + Math.min(i, 30)); osc(rev, 'triangle', f, t, .22, .2); nz(sfx, t, .07, .3, 3500 + i * 120, 'highpass'); osc(sfx, 'square', f * 2, t, .05, .05, { lp: 5000 }); }, mod: (t, i) => { const f = hz(45 + Math.min(i, 30)); osc(rev, 'sawtooth', f, t, .28, .15, { lp: 3500, lt: 300, q: 5 }); osc(sfx, 'sine', 95, t, .14, .35, { to: 50 }); }, mult: (t, i) => { const f = hz(40 + Math.min(i, 30)); [0, 7, 12].forEach(n => osc(rev, 'sawtooth', f * 2 ** (n / 12), t, .4, .1, { lp: 5200, lt: 250, q: 6 })); osc(sfx, 'sine', 120, t, .22, .6, { to: 38 }); nz(sfx, t, .1, .25, 1800); },
+    charge: t => { osc(rev, 'sawtooth', 50, t, .9, .16, { to: 420, a: .5, lp: 600, q: 8 }); nz(rev, t, .85, .16, 300, 'bandpass', 6500, 3); }, hit: (t, p = .5) => { osc(sfx, 'sine', 170, t, .5 + p * .6, 1, { to: 28, dt: .16 }); nz(rev, t, .3 + p * .7, .5 + p * .4, 2600, 'lowpass', 120); osc(rev, 'sawtooth', 48, t, .5 + p, .3, { to: 25, lp: 800, lt: 60 }); nz(sfx, t, .05, .7, 6000, 'highpass'); },
+    boom: t => { osc(sfx, 'sine', 130, t, 2.2, 1.1, { to: 20, dt: .5 }); nz(rev, t, 2.4, 1, 5200, 'lowpass', 60); osc(rev, 'sawtooth', 70, t, 1.6, .4, { to: 18, lp: 1500, lt: 50 }); [0, 3, 7, 12].forEach((n, i) => osc(rev, 'sawtooth', hz(57 + n), t + .12 + i * .05, 1.8, .07, { lp: 4000, lt: 200 })); }, ks: t => { osc(rev, 'sawtooth', 1200, t, .8, .2, { to: 40, lp: 6000, q: 9 }); nz(rev, t, .6, .5, 7000, 'bandpass', 200, 2); osc(sfx, 'sine', 90, t, .9, .9, { to: 25 }); },
+    buy: t => { osc(rev, 'square', 660, t, .07, .07, { lp: 4000 }); osc(rev, 'square', 990, t + .07, .14, .07, { lp: 4000 }); }, bad: t => { osc(sfx, 'sawtooth', 110, t, .16, .2, { lp: 900 }); osc(sfx, 'sawtooth', 104, t + .1, .2, .2, { lp: 700 }); }, lose: t => { osc(rev, 'sawtooth', 220, t, 2.4, .3, { to: 27, lp: 1800, lt: 70 }); nz(rev, t, 1.8, .4, 900, 'lowpass', 60); }
+  };
+  U.play = (k, i) => { if (ac?.state === 'running') F[k](ac.currentTime, i); }; document.addEventListener('visibilitychange', () => ac && (document.hidden ? ac.suspend() : ac.resume()));
+}
